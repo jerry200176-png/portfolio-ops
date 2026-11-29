@@ -22,9 +22,9 @@ spec:
   dataGovernance:
     classification: L3
     dataOwner: founder
-    piiInventory: docs/SECURITY.md
+    piiInventory: SECURITY.md
     retentionPolicy: operational_rls_service_role
-    backupCadence: supabase_managed_daily
+    backupCadence: free_path_db_backup_drill
     reviewCycleDays: 90
     lastAccessReviewAt: "2026-11-29"
     lastPiiReviewAt: "2026-11-28"

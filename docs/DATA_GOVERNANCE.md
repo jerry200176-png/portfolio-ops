@@ -6,7 +6,7 @@
 
 | Level | Label | Examples in Portfolio | Storage & Access Baseline | Public Repo / Git Rule |
 |---|---|---|---|---|
-| **L1** | Public | Static marketing copy, public menu, sanitized math learning site (`-mathmap-alltrue-`) | Public web / CDN | Allowed |
+| **L1** | Public | Static marketing copy, public menu, sanitized math learning site (`jerry200176-png/-mathmap-alltrue-`) | Public web / CDN | Allowed |
 | **L2** | Internal | Governance rules, runbooks, architecture docs, non-PII aggregate counts | Authenticated staff or repo | Allowed (no real names/IDs/IPs) |
 | **L3** | Confidential / Financial | Reservations, waitlist contacts (`sunrise-cafe`), company books (`bookkeeping`), invoices & payment reports | Role-scoped DB / RLS / Cloudflare Access + encrypted off-site backup | **Never** commit real records; schema & synthetic fixtures only |
 | **L4** | Restricted / Minors' PII & Secrets | Students/parents identity, phone, LINE IDs, attendance, bug/chat attachments (`AllTrue_System`), auth keys & `.env*` | Campus/role isolation, private disk + short-lived signed URLs, secrets never in git | **Strictly forbidden** (enforced by `gitleaks`, pre-push guards, secret scan) |
@@ -33,10 +33,10 @@ Machine-readable metadata lives in `catalog/*.yaml` (`spec.dataGovernance`) and 
 
 | System | Repo Visibility | Max Level | Core Data Domains | Primary Store | Off-Site Backup & Drill | Retention & Disposal | Canonical Inventory / Policy |
 |---|---|---|---|---|---|---|---|
-| **AllTrue System** | PUBLIC | **L4** | Minors/parents PII, attendance, billing, chat & bug attachments | Self-hosted MySQL + private `local` disk on Daan Pi | Daily DB + private uploads sync to GDrive (`gdrive-backup-sync.sh`, excludes `storage/app/private`); deploy backup verify | Founder Option A (2026-11-17): daily `privacy:prune-logs` (login 1y, reset 30d, binding 90d, deleted chat 30d dual-disk); student purge cleans 7 orphan PII tables (`#5736`) | `AllTrue_System`: `docs/REF_PRIVACY_DATA_INVENTORY.md`, `docs/security/IAM_ACCESS_REVIEW.md` |
-| **Sunrise Cafe** | PUBLIC | **L3** | Reservations, waitlist contacts, orders, LINE deposit proofs | Supabase PostgreSQL (RLS + `service_role` server routes) + Vercel | Supabase managed backups (PITR/daily); code-only release manifest verified vs `/api/version` | Operational retention; RLS enforced on core tables + `migration-rls-waitlist-and-ops.sql` (`#619`, F1 execution package) | `sunrise-cafe`: `docs/SECURITY.md`, `docs/PAYMENT_STATE_MODEL.md` |
-| **Bookkeeping** | PRIVATE | **L3** | Multi-entity ledger (Firefly III, 1 tag per tax ID), legacy Excel imports | Rootless Docker MariaDB on Daan host (`ledger.lifenet.com.tw`) | Daily age-encrypted backup to GDrive; monthly restore drill (`docs/RUNBOOK.md`) | Statutory accounting retention; real financial files stay out of git | `bookkeeping`: `docs/CHARTER.md`, `docs/SECURITY.md`, `docs/RUNBOOK.md` |
-| **Mathmap** | PRIVATE (`backup`) / PUBLIC (`origin`) | **L2** | Sanitized math learning exercises, offline content | Static site (`backup` private authoring -> `origin` public mirror) | Git remote redundancy (`backup` + `origin`) | Zero user/student PII collected; privacy test enforces public mirror hygiene (`#11`) | `mathmap-alltrue-private`: `AGENTS.md` |
+| **AllTrue System** | PUBLIC | **L4** | Minors/parents PII, attendance, billing, chat & bug attachments | Self-hosted MySQL + private `local` disk on Daan Pi | Daily DB + `uploads/` + `private-uploads/{bug-reports,chat-attachments}` sync to GDrive (`gdrive-backup-sync.sh`, excludes host-local `storage/app/private`); deploy backup verify | Founder Option A (2026-11-17): daily `privacy:prune-logs` (login 1y, reset 30d, binding 90d, deleted chat 30d dual-disk); student purge cleans 7 orphan PII tables (`#5736`) | `AllTrue_System`: `docs/REF_PRIVACY_DATA_INVENTORY.md`, `docs/security/IAM_ACCESS_REVIEW.md` |
+| **Sunrise Cafe** | PUBLIC | **L3** | Reservations, waitlist contacts, orders, LINE deposit proofs | Supabase PostgreSQL (RLS + `service_role` server routes) + Vercel | Free-path `npm run db:backup` / `db:restore-drill` baseline (`docs/ops/BACKUP_RESTORE_DRILL.md`; Supabase Pro/PITR optional); code-only release manifest verified vs `/api/version` | Operational retention; RLS enforced on core tables + merged F1 execution package `migration-rls-waitlist-and-ops.sql` (`#619`, pending Founder DB apply) | `sunrise-cafe`: `SECURITY.md`, `docs/PAYMENT_STATE_MODEL.md` |
+| **Bookkeeping** | PRIVATE | **L3** | Multi-entity ledger (Firefly III, 1 tag per tax ID), legacy Excel imports | Rootless Docker Firefly III + SQLite on Daan host (`ledger.lifenet.com.tw`) | Daily age-encrypted backup to GDrive; monthly restore drill (`docs/RUNBOOK.md`) | Statutory accounting retention; real financial files stay out of git | `bookkeeping`: `docs/CHARTER.md`, `docs/SECURITY.md`, `docs/RUNBOOK.md` |
+| **Mathmap** | PRIVATE (`backup`) / PUBLIC (`origin`) | **L2** | Sanitized math learning exercises, offline content | Static site (`backup` private authoring -> `origin` public mirror) | Git remote redundancy (`backup` + `origin`) | Zero user/student PII collected; privacy test enforces public mirror hygiene (`#11`) | `mathmap-alltrue-private`: `README.md`, `DEPLOYMENT.md` |
 
 ### System Data Flow & Trust Boundaries
 
@@ -51,12 +51,12 @@ flowchart LR
   subgraph Prod["Production Systems (Trust Boundaries)"]
     AT["AllTrue System (L4)\nDaan Pi: MySQL + Private Local Disk\n30m Relative Signed URLs"]
     SC["Sunrise Cafe (L3)\nVercel API + Supabase Postgres\nService Role + RLS"]
-    BK["Bookkeeping (L3)\nDaan Rootless Docker\nFirefly III + MariaDB"]
+    BK["Bookkeeping (L3)\nDaan Rootless Docker\nFirefly III + SQLite"]
     MM["Mathmap (L2/L1)\nPrivate Repo -> Sanitized Public Site"]
   end
 
   subgraph Controls["Backup, Disposal & Governance Loop"]
-    GD["Off-Site Backups\nGDrive (AllTrue DB+Private Uploads,\nBookkeeping age-encrypted) / Supabase"]
+    GD["Off-Site Backups\nGDrive (AllTrue DB+Private Attachments,\nBookkeeping age-encrypted) / Sunrise db:backup"]
     PRUNE["Automated Disposal\nAllTrue daily privacy:prune-logs\n+ 7-table orphan PII purge"]
     GOV["portfolio-ops Control Plane\ncatalog/*.yaml -> portfolio-freshness.py\nMonday 90-day Governance Check"]
   end
@@ -67,7 +67,7 @@ flowchart LR
   U3 -->|"Sanitized Publish"| MM
 
   AT -->|"Daily rclone (no host secrets)"| GD
-  SC -->|"Managed DB Backup"| GD
+  SC -->|"Free-path Backup & Drill"| GD
   BK -->|"Daily age-encrypted"| GD
   AT -->|"Scheduled Retention"| PRUNE
   AT -.->|"Metadata & Audit Dates"| GOV
@@ -84,7 +84,7 @@ All DQ checks must remain **read-only and aggregate-only** (zero PII in dashboar
 
 | DQ ID | System | Dimension | Rule Definition | Threshold (Green / Warn) | Enforcement / Check Mechanism |
 |---|---|---|---|---|---|
-| **DQ-AT-01..06** | AllTrue | Accuracy & Integrity | 6 Billing Scoreboard invariants: 0-dollar marked paid, >60d unpaid invoice, ended contract with open balance, contract paid flag vs invoice mismatch, monthly invoice missing period, premature monthly invoice | `0` ideal / trend strictly downward | Live super_admin read-only scoreboard (`2026-11-17-billing-data-quality-scoreboard.md`) |
+| **DQ-AT-01..06** | AllTrue | Accuracy & Integrity | 6 Billing Scoreboard invariants: 0-dollar marked paid, >60d unpaid invoice, ended contract with open balance, contract paid flag vs invoice mismatch, monthly invoice missing period, premature monthly invoice | `0` ideal / trend strictly downward | Live super_admin read-only scoreboard (`docs/changes/2026-11-17-billing-data-quality-scoreboard.md`) |
 | **DQ-AT-07** | AllTrue | Completeness / Privacy | Zero orphan PII rows across 7 satellite tables after student purge (`student_line_bindings`, feedback & comment tables) | `0` regressions | Automated CI test (`StudentPurgeOrphanPiiTest`) + transaction lock order |
 | **DQ-AT-08** | AllTrue | Timeliness / Retention | System logs & soft-deleted chat attachments past retention window scrubbed on both `local` and `public` disks | `chat_files_not_deleted == 0` | Daily `php artisan privacy:prune-logs` (non-zero exit alerts scheduler if stuck) |
 | **DQ-AT-09** | AllTrue | Consistency | Cross-campus schedule / attendance slot conflicts & cross-contract overlap | `0` new conflicts | `ScheduleGuardService` invariants + PHPUnit guardrails |

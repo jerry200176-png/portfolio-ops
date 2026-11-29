@@ -7,7 +7,7 @@ metadata:
     github.com/project-slug: jerry200176-png/mathmap-alltrue-private
     portfolio.company/source-path: /home/jerry/workspace/數學網站
     portfolio.company/write-path: /home/jerry/workspace/tasks/mathmap/
-    portfolio.company/governance-overlay: AGENTS.md
+    portfolio.company/governance-overlay: README.md
 spec:
   owner: founder
   lifecycle: production
@@ -22,7 +22,7 @@ spec:
   dataGovernance:
     classification: L2
     dataOwner: founder
-    piiInventory: AGENTS.md
+    piiInventory: README.md
     retentionPolicy: zero_pii_sanitized_mirror
     backupCadence: git_dual_remote
     reviewCycleDays: 90

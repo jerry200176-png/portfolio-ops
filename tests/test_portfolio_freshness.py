@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -207,6 +210,93 @@ spec:
             self.assertIn("Data governance freshness", md)
             self.assertIn("fresh-app", md)
             self.assertIn("OVERDUE", md)
+
+    def test_data_governance_unquoted_dates_json_and_edge_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cat_dir = tmp_path / "catalog"
+            cat_dir.mkdir()
+            # Unquoted YAML date (yaml.safe_load -> datetime.date) + L2 without lastPiiReviewAt
+            (cat_dir / "l2_unquoted.yaml").write_text(
+                """\
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: l2-app
+spec:
+  dataGovernance:
+    classification: L2
+    reviewCycleDays: 90
+    lastAccessReviewAt: 2026-11-29
+""",
+                encoding="utf-8",
+            )
+            # L4 missing lastPiiReviewAt + restoreDrillCycleDays without lastRestoreDrillAt
+            (cat_dir / "l4_missing.yaml").write_text(
+                """\
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: l4-missing
+spec:
+  dataGovernance:
+    classification: L4
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    restoreDrillCycleDays: 30
+""",
+                encoding="utf-8",
+            )
+            # Component without dataGovernance is ignored cleanly
+            (cat_dir / "plain.yaml").write_text(
+                """\
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: plain-app
+spec:
+  owner: founder
+""",
+                encoding="utf-8",
+            )
+            portfolio_file = tmp_path / "portfolio.yaml"
+            portfolio_file.write_text(FRESH_PORTFOLIO, encoding="utf-8")
+            json_out = tmp_path / "report.json"
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+                rc = MODULE.main(
+                    [
+                        "--now",
+                        "2026-11-29T12:00:00+00:00",
+                        "--portfolio",
+                        str(portfolio_file),
+                        "--catalog-dir",
+                        str(cat_dir),
+                        "--json-out",
+                        str(json_out),
+                    ]
+                )
+            stdout = out_buf.getvalue()
+            stderr = err_buf.getvalue()
+            self.assertEqual(rc, 0)
+            self.assertIn("WARN: data governance review overdue for: l4-missing", stderr)
+            self.assertIn("| l2-app | L2 | 2026-11-29 (OK) | n/a | n/a |", stdout)
+            self.assertIn("| l4-missing | L4 | 2026-11-29 (OK) | missing (OVERDUE) | missing (OVERDUE) |", stdout)
+            parsed = json.loads(json_out.read_text(encoding="utf-8"))
+            by_name = {c["name"]: c for c in parsed["data_governance"]["components"]}
+            self.assertEqual(set(by_name.keys()), {"l2-app", "l4-missing"})
+            self.assertEqual(by_name["l2-app"]["last_access_review_at"], "2026-11-29")
+            self.assertFalse(by_name["l2-app"]["overdue"])
+            self.assertTrue(by_name["l4-missing"]["pii_review_overdue"])
+            self.assertTrue(by_name["l4-missing"]["restore_drill_overdue"])
+
+            # Non-existent catalog dir returns clean empty report
+            missing_report = MODULE.load_data_governance_report(
+                MODULE.parse_time("2026-11-29T00:00:00+00:00"),
+                catalog_dir=tmp_path / "does-not-exist",
+            )
+            self.assertEqual(missing_report, {"any_overdue": False, "components": []})
 
 
 if __name__ == "__main__":

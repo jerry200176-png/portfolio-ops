@@ -26,10 +26,10 @@ Agent writes use a plain `git worktree` under
 `/home/jerry/workspace/tasks/sunrise/<task-id>/` cut from bare
 `/home/jerry/workspace/repos/sunrise-cafe.git`.
 
-## 帳本 Bookkeeping — Tier 2 (production)
+## 帳本 Bookkeeping — Tier 2 (incubating / staged)
 
 Company books for the cafe stores and school branches, one Firefly III tag per
-tax ID (統編). Self-hosted with rootless Docker on the Daan server
+tax ID (統編), backed by SQLite in rootless Docker on the Daan server
 (`https://ledger.lifenet.com.tw`, **L3**), reached through a Cloudflare tunnel.
 Real financial data never enters git; legacy Excel goes through one parser per
 format with total self-checks and an issue list for the owner. Daily
@@ -37,12 +37,12 @@ age-encrypted GDrive backup, monthly restore drill and a daily GitHub monitor
 (`ops-alert` issue). Charter and security docs: `jerry200176-png/bookkeeping`
 (`docs/CHARTER.md`, `docs/SECURITY.md`).
 
-## 數學網站 Mathmap — Tier 2 (production)
+## 數學網站 Mathmap — Tier 2 (cataloged)
 
 Math learning web app with strict public/private repo separation (**L2/L1**):
 private authoring lives on `jerry200176-png/mathmap-alltrue-private` (`backup`),
 while the sanitized public site mirrors to `origin`. Zero student PII collected;
-privacy boundaries enforced by `AGENTS.md` and CI tests.
+privacy boundaries enforced by CI privacy tests (`README.md`, `DEPLOYMENT.md`).
 
 ## Non-product infrastructure
 
@@ -55,9 +55,10 @@ privacy boundaries enforced by `AGENTS.md` and CI tests.
 
 ## Change log
 
-- 2026-11-29: reconciled retired `agent-start` references (#146), promoted
-  Bookkeeping to production, added Mathmap, and added Deloitte/DAMA SMB data
-  governance (`docs/DATA_GOVERNANCE.md`, `catalog/*.yaml` `dataGovernance`,
+- 2026-11-29: updated `PORTFOLIO.md` narrative write-path guidance away from
+  retired `agent-start` (leaving `portfolio.yaml` live-inventory timestamps for
+  the next scheduled refresh), cataloged Mathmap, and added Deloitte/DAMA SMB
+  data governance (`docs/DATA_GOVERNANCE.md`, `catalog/*.yaml` `dataGovernance`,
   automated 90-day review check in `scripts/portfolio-freshness.py`).
 
 - 2026-09-04: converged AllTrue/Sunrise path model to bare+tasks, refreshed

@@ -68,20 +68,23 @@ def load_data_governance_report(
         cycle_days = int(dg.get("reviewCycleDays", 90))
         cycle = timedelta(days=cycle_days)
 
-        last_access = dg.get("lastAccessReviewAt")
-        access_overdue = True if not last_access else (parse_time(str(last_access)) + cycle <= now)
+        last_access_raw = dg.get("lastAccessReviewAt")
+        last_access = str(last_access_raw).strip() if last_access_raw is not None and str(last_access_raw).strip() else None
+        access_overdue = True if not last_access else (parse_time(last_access) + cycle <= now)
 
-        last_pii = dg.get("lastPiiReviewAt")
+        last_pii_raw = dg.get("lastPiiReviewAt")
+        last_pii = str(last_pii_raw).strip() if last_pii_raw is not None and str(last_pii_raw).strip() else None
         if last_pii:
-            pii_overdue = parse_time(str(last_pii)) + cycle <= now
+            pii_overdue = parse_time(last_pii) + cycle <= now
         else:
             pii_overdue = classification in {"L3", "L4"}
 
         drill_cycle_days = dg.get("restoreDrillCycleDays")
-        last_drill = dg.get("lastRestoreDrillAt")
+        last_drill_raw = dg.get("lastRestoreDrillAt")
+        last_drill = str(last_drill_raw).strip() if last_drill_raw is not None and str(last_drill_raw).strip() else None
         if drill_cycle_days is not None:
             drill_cycle = timedelta(days=int(drill_cycle_days))
-            restore_drill_overdue = True if not last_drill else (parse_time(str(last_drill)) + drill_cycle <= now)
+            restore_drill_overdue = True if not last_drill else (parse_time(last_drill) + drill_cycle <= now)
         else:
             restore_drill_overdue = False
 
@@ -189,12 +192,18 @@ def render_markdown(report: dict) -> str:
         )
         for comp in components:
             acc = f"{comp['last_access_review_at'] or 'missing'} ({'OVERDUE' if comp['access_review_overdue'] else 'OK'})"
-            pii = f"{comp['last_pii_review_at'] or 'n/a'} ({'OVERDUE' if comp['pii_review_overdue'] else 'OK'})"
-            drill = (
-                f"{comp['last_restore_drill_at'] or 'n/a'} ({'OVERDUE' if comp['restore_drill_overdue'] else 'OK'})"
-                if comp.get("last_restore_drill_at") or comp.get("restore_drill_overdue")
-                else "n/a"
-            )
+            if comp["last_pii_review_at"]:
+                pii = f"{comp['last_pii_review_at']} ({'OVERDUE' if comp['pii_review_overdue'] else 'OK'})"
+            elif comp["pii_review_overdue"]:
+                pii = "missing (OVERDUE)"
+            else:
+                pii = "n/a"
+            if comp["last_restore_drill_at"]:
+                drill = f"{comp['last_restore_drill_at']} ({'OVERDUE' if comp['restore_drill_overdue'] else 'OK'})"
+            elif comp["restore_drill_overdue"]:
+                drill = "missing (OVERDUE)"
+            else:
+                drill = "n/a"
             lines.append(f"| {comp['name']} | {comp['classification']} | {acc} | {pii} | {drill} |")
     return "\n".join(lines) + "\n"
 
@@ -346,6 +355,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"\nFreshness gate mode: "
                 f"{'BLOCKING' if blocking else 'INFORMATIONAL'} ({reason})\n"
             )
+
+    dg_report = report.get("data_governance") or {}
+    if dg_report.get("any_overdue"):
+        overdue_names = [c["name"] for c in dg_report.get("components", []) if c.get("overdue")]
+        print(
+            f"WARN: data governance review overdue for: {', '.join(overdue_names)}",
+            file=sys.stderr,
+        )
 
     if blocking and report["any_stale"]:
         print("FAIL: portfolio inventory/evidence is stale", file=sys.stderr)

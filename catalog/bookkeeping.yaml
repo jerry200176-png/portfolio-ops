@@ -10,7 +10,7 @@ metadata:
     portfolio.company/governance-overlay: AGENTS.md
 spec:
   owner: founder
-  lifecycle: production
+  lifecycle: incubating
   tier: 2
   dataSensitivity: high
   deployTarget: daan_rootless_docker
