@@ -171,6 +171,24 @@ def validate_catalog(errors: list[str]) -> None:
             continue
         require(metadata, ("name", "description", "annotations"), f"{label}.metadata", errors)
         require(spec, ("owner", "lifecycle", "tier", "dataSensitivity", "deployTarget", "healthUrl", "versionUrl", "recoveryOwner", "lastVerifiedAt", "evidenceTtlHours"), f"{label}.spec", errors)
+        data_gov = spec.get("dataGovernance")
+        if data_gov is not None:
+            if not isinstance(data_gov, dict):
+                errors.append(f"{label}.spec.dataGovernance: expected a mapping")
+            else:
+                require(
+                    data_gov,
+                    ("classification", "dataOwner", "piiInventory", "retentionPolicy", "backupCadence", "reviewCycleDays", "lastAccessReviewAt"),
+                    f"{label}.spec.dataGovernance",
+                    errors,
+                )
+                if data_gov.get("classification") not in {"L1", "L2", "L3", "L4"}:
+                    errors.append(f"{label}.spec.dataGovernance: classification must be one of L1, L2, L3, L4")
+                cycle = data_gov.get("reviewCycleDays")
+                if not isinstance(cycle, int) or cycle <= 0:
+                    errors.append(f"{label}.spec.dataGovernance: reviewCycleDays must be a positive integer")
+                if data_gov.get("classification") in {"L3", "L4"} and not data_gov.get("lastPiiReviewAt"):
+                    errors.append(f"{label}.spec.dataGovernance: L3/L4 component must declare lastPiiReviewAt")
         name = metadata.get("name")
         if name in seen:
             errors.append(f"{label}: duplicate component name {name}")

@@ -35,11 +35,84 @@ _NULL_OID = "0" * 40
 
 
 def parse_time(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    text = str(value).strip()
+    if len(text) == 10 and text[4] == "-" and text[7] == "-":
+        text = f"{text}T00:00:00+00:00"
+    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def load_report(now: datetime, *, portfolio_path: Path | None = None) -> dict:
+def load_data_governance_report(
+    now: datetime, *, catalog_dir: Path | None = None
+) -> dict:
+    """Evaluate Deloitte/DAMA periodic governance review freshness from catalog/*.yaml."""
+    directory = catalog_dir if catalog_dir is not None else (ROOT / "catalog")
+    if not directory.is_dir():
+        return {"any_overdue": False, "components": []}
+
+    import yaml
+
+    components = []
+    any_overdue = False
+    for path in sorted(directory.glob("*.yaml")):
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            continue
+        name = (raw.get("metadata") or {}).get("name") or path.stem
+        spec = raw.get("spec") or {}
+        dg = spec.get("dataGovernance")
+        if not isinstance(dg, dict):
+            continue
+
+        classification = str(dg.get("classification", "unknown"))
+        cycle_days = int(dg.get("reviewCycleDays", 90))
+        cycle = timedelta(days=cycle_days)
+
+        last_access = dg.get("lastAccessReviewAt")
+        access_overdue = True if not last_access else (parse_time(str(last_access)) + cycle <= now)
+
+        last_pii = dg.get("lastPiiReviewAt")
+        if last_pii:
+            pii_overdue = parse_time(str(last_pii)) + cycle <= now
+        else:
+            pii_overdue = classification in {"L3", "L4"}
+
+        drill_cycle_days = dg.get("restoreDrillCycleDays")
+        last_drill = dg.get("lastRestoreDrillAt")
+        if drill_cycle_days is not None:
+            drill_cycle = timedelta(days=int(drill_cycle_days))
+            restore_drill_overdue = True if not last_drill else (parse_time(str(last_drill)) + drill_cycle <= now)
+        else:
+            restore_drill_overdue = False
+
+        component_overdue = access_overdue or pii_overdue or restore_drill_overdue
+        any_overdue = any_overdue or component_overdue
+        components.append(
+            {
+                "name": name,
+                "classification": classification,
+                "review_cycle_days": cycle_days,
+                "last_access_review_at": last_access,
+                "access_review_overdue": access_overdue,
+                "last_pii_review_at": last_pii,
+                "pii_review_overdue": pii_overdue,
+                "last_restore_drill_at": last_drill,
+                "restore_drill_overdue": restore_drill_overdue,
+                "overdue": component_overdue,
+            }
+        )
+    return {
+        "any_overdue": any_overdue,
+        "components": components,
+    }
+
+
+def load_report(
+    now: datetime,
+    *,
+    portfolio_path: Path | None = None,
+    catalog_dir: Path | None = None,
+) -> dict:
     path = portfolio_path or (ROOT / "portfolio.yaml")
     # Local import keeps the module importable in environments without PyYAML
     # until report generation is requested (matches prior script behavior).
@@ -73,12 +146,14 @@ def load_report(now: datetime, *, portfolio_path: Path | None = None) -> dict:
             }
         )
     inventory_stale = updated_at + inventory_ttl <= now
+    data_governance = load_data_governance_report(now, catalog_dir=catalog_dir)
     return {
         "generated_at": now.isoformat(),
         "inventory_updated_at": portfolio["updated_at"],
         "inventory_stale": inventory_stale,
         "any_stale": inventory_stale or any_project_stale,
         "projects": projects,
+        "data_governance": data_governance,
     }
 
 
@@ -99,6 +174,28 @@ def render_markdown(report: dict) -> str:
             f"| {'YES' if project['p0_evidence_stale'] else 'NO'} "
             f"| `{project.get('source_commit') or 'missing'}` |"
         )
+    dg = report.get("data_governance") or {}
+    components = dg.get("components") or []
+    if components:
+        lines.extend(
+            [
+                "",
+                "## Data governance freshness (Deloitte/DAMA periodic check)",
+                f"Any governance review overdue: **{'YES' if dg.get('any_overdue') else 'NO'}**",
+                "",
+                "| Component | Level | Access review | PII review | Restore drill |",
+                "|---|---|---|---|---|",
+            ]
+        )
+        for comp in components:
+            acc = f"{comp['last_access_review_at'] or 'missing'} ({'OVERDUE' if comp['access_review_overdue'] else 'OK'})"
+            pii = f"{comp['last_pii_review_at'] or 'n/a'} ({'OVERDUE' if comp['pii_review_overdue'] else 'OK'})"
+            drill = (
+                f"{comp['last_restore_drill_at'] or 'n/a'} ({'OVERDUE' if comp['restore_drill_overdue'] else 'OK'})"
+                if comp.get("last_restore_drill_at") or comp.get("restore_drill_overdue")
+                else "n/a"
+            )
+            lines.append(f"| {comp['name']} | {comp['classification']} | {acc} | {pii} | {drill} |")
     return "\n".join(lines) + "\n"
 
 
@@ -175,6 +272,11 @@ def main(argv: list[str] | None = None) -> int:
         help="override portfolio.yaml path (tests)",
     )
     parser.add_argument(
+        "--catalog-dir",
+        type=Path,
+        help="override catalog/ directory path for data governance freshness (tests)",
+    )
+    parser.add_argument(
         "--fail-on-stale",
         action="store_true",
         help="exit 1 when inventory or any project status/evidence is stale",
@@ -209,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     now = parse_time(args.now) if args.now else datetime.now(timezone.utc)
-    report = load_report(now, portfolio_path=args.portfolio)
+    report = load_report(now, portfolio_path=args.portfolio, catalog_dir=args.catalog_dir)
 
     changed: set[str] | None = None
     if args.changed_paths is not None:

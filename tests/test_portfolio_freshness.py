@@ -149,6 +149,65 @@ class PortfolioFreshnessGateTests(unittest.TestCase):
         )
         self.assertEqual(rc, 2)
 
+    def test_data_governance_fresh_and_overdue_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cat_dir = Path(tmp)
+            (cat_dir / "fresh.yaml").write_text(
+                """\
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: fresh-app
+spec:
+  dataGovernance:
+    classification: L4
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    lastPiiReviewAt: "2026-11-29"
+    restoreDrillCycleDays: 90
+    lastRestoreDrillAt: "2026-10-21"
+""",
+                encoding="utf-8",
+            )
+            (cat_dir / "overdue.yaml").write_text(
+                """\
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: stale-app
+spec:
+  dataGovernance:
+    classification: L3
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-08-08"
+    lastPiiReviewAt: "2026-08-08"
+    restoreDrillCycleDays: 30
+    lastRestoreDrillAt: "2026-10-01"
+""",
+                encoding="utf-8",
+            )
+            now = MODULE.parse_time("2026-11-29T00:00:00+00:00")
+            dg = MODULE.load_data_governance_report(now, catalog_dir=cat_dir)
+            self.assertTrue(dg["any_overdue"])
+            by_name = {c["name"]: c for c in dg["components"]}
+            self.assertFalse(by_name["fresh-app"]["overdue"])
+            self.assertTrue(by_name["stale-app"]["access_review_overdue"])
+            self.assertTrue(by_name["stale-app"]["pii_review_overdue"])
+            self.assertTrue(by_name["stale-app"]["restore_drill_overdue"])
+
+            md = MODULE.render_markdown(
+                {
+                    "generated_at": now.isoformat(),
+                    "inventory_stale": False,
+                    "any_stale": False,
+                    "projects": [],
+                    "data_governance": dg,
+                }
+            )
+            self.assertIn("Data governance freshness", md)
+            self.assertIn("fresh-app", md)
+            self.assertIn("OVERDUE", md)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,12 +10,23 @@ metadata:
     portfolio.company/governance-overlay: AGENTS.md
 spec:
   owner: founder
-  lifecycle: incubating
+  lifecycle: production
   tier: 2
   dataSensitivity: high
   deployTarget: daan_rootless_docker
   healthUrl: https://ledger.lifenet.com.tw/health
   versionUrl: https://ledger.lifenet.com.tw/version.json
   recoveryOwner: founder
-  lastVerifiedAt: "2026-11-17T15:05:00+08:00"
+  lastVerifiedAt: "2026-11-28T19:00:00+08:00"
   evidenceTtlHours: 24
+  dataGovernance:
+    classification: L3
+    dataOwner: founder
+    piiInventory: docs/SECURITY.md
+    retentionPolicy: statutory_accounting_retention
+    backupCadence: daily_age_encrypted_gdrive
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    lastPiiReviewAt: "2026-11-28"
+    restoreDrillCycleDays: 30
+    lastRestoreDrillAt: "2026-11-17"

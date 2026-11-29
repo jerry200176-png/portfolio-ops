@@ -1,0 +1,30 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: mathmap
+  description: Math learning web app with private authoring repo (backup) and sanitized public mirror (origin).
+  annotations:
+    github.com/project-slug: jerry200176-png/mathmap-alltrue-private
+    portfolio.company/source-path: /home/jerry/workspace/數學網站
+    portfolio.company/write-path: /home/jerry/workspace/tasks/mathmap/
+    portfolio.company/governance-overlay: AGENTS.md
+spec:
+  owner: founder
+  lifecycle: production
+  tier: 2
+  dataSensitivity: low
+  deployTarget: static_web
+  healthUrl: https://github.com/jerry200176-png/mathmap-alltrue-private
+  versionUrl: https://github.com/jerry200176-png/mathmap-alltrue-private
+  recoveryOwner: founder
+  lastVerifiedAt: "2026-11-28T20:00:00+08:00"
+  evidenceTtlHours: 168
+  dataGovernance:
+    classification: L2
+    dataOwner: founder
+    piiInventory: AGENTS.md
+    retentionPolicy: zero_pii_sanitized_mirror
+    backupCadence: git_dual_remote
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    lastPiiReviewAt: "2026-11-28"
