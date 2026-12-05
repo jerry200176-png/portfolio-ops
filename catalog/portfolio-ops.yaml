@@ -17,5 +17,14 @@ spec:
   healthUrl: file:///home/jerry/workspace/portfolio-ops/CEO_DASHBOARD.md
   versionUrl: file:///home/jerry/workspace/portfolio-ops/portfolio.yaml
   recoveryOwner: founder
-  lastVerifiedAt: "2026-09-04T18:05:00+08:00"
+  lastVerifiedAt: "2026-11-29T09:00:00+08:00"
   evidenceTtlHours: 24
+  dataGovernance:
+    classification: L2
+    dataOwner: founder
+    piiInventory: docs/DATA_GOVERNANCE.md
+    retentionPolicy: git_audit_history_zero_pii
+    backupCadence: github_and_local_bare
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    lastPiiReviewAt: "2026-11-29"
