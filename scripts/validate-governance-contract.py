@@ -8,6 +8,7 @@ The default mode validates structure only so it is safe to run in CI.  Use
 from __future__ import annotations
 
 import argparse
+from datetime import date, datetime
 from pathlib import Path
 import sys
 
@@ -148,6 +149,21 @@ def validate_portfolio(errors: list[str], check_paths: bool) -> None:
                 meta_ids.add(meta_id)
 
 
+def is_valid_iso_date(value: object) -> bool:
+    if isinstance(value, (date, datetime)):
+        return True
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text:
+        return False
+    try:
+        datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return True
+    except ValueError:
+        return False
+
+
 def validate_catalog(errors: list[str]) -> None:
     catalog_dir = ROOT / "catalog"
     files = sorted(catalog_dir.glob("*.yaml")) if catalog_dir.is_dir() else []
@@ -171,6 +187,31 @@ def validate_catalog(errors: list[str]) -> None:
             continue
         require(metadata, ("name", "description", "annotations"), f"{label}.metadata", errors)
         require(spec, ("owner", "lifecycle", "tier", "dataSensitivity", "deployTarget", "healthUrl", "versionUrl", "recoveryOwner", "lastVerifiedAt", "evidenceTtlHours"), f"{label}.spec", errors)
+        data_gov = spec.get("dataGovernance")
+        if data_gov is not None:
+            if not isinstance(data_gov, dict):
+                errors.append(f"{label}.spec.dataGovernance: expected a mapping")
+            else:
+                require(
+                    data_gov,
+                    ("classification", "dataOwner", "piiInventory", "retentionPolicy", "backupCadence", "reviewCycleDays", "lastAccessReviewAt"),
+                    f"{label}.spec.dataGovernance",
+                    errors,
+                )
+                if data_gov.get("classification") not in {"L1", "L2", "L3", "L4"}:
+                    errors.append(f"{label}.spec.dataGovernance: classification must be one of L1, L2, L3, L4")
+                cycle = data_gov.get("reviewCycleDays")
+                if isinstance(cycle, bool) or not isinstance(cycle, int) or cycle <= 0:
+                    errors.append(f"{label}.spec.dataGovernance: reviewCycleDays must be a positive integer")
+                drill_cycle = data_gov.get("restoreDrillCycleDays")
+                if drill_cycle is not None and (isinstance(drill_cycle, bool) or not isinstance(drill_cycle, int) or drill_cycle <= 0):
+                    errors.append(f"{label}.spec.dataGovernance: restoreDrillCycleDays must be a positive integer")
+                if data_gov.get("classification") in {"L3", "L4"} and not data_gov.get("lastPiiReviewAt"):
+                    errors.append(f"{label}.spec.dataGovernance: L3/L4 component must declare lastPiiReviewAt")
+                for date_field in ("lastAccessReviewAt", "lastPiiReviewAt", "lastRestoreDrillAt"):
+                    raw_val = data_gov.get(date_field)
+                    if raw_val is not None and not is_valid_iso_date(raw_val):
+                        errors.append(f"{label}.spec.dataGovernance: {date_field} must be a valid ISO date/timestamp")
         name = metadata.get("name")
         if name in seen:
             errors.append(f"{label}: duplicate component name {name}")
