@@ -19,7 +19,7 @@ after this install).
   containing "gmail" and any tool containing `trash`/`delete`/`spam`, plus an
   exact-name list (the plain `a|b` form Claude Code never reads as regex).
   `permissions.deny` repeats the core trash/delete names as a third layer.
-  Send, reply, draft, and label are allowed (`governance/AUTONOMY_POLICY.md`).
+  Send, reply, draft, and label are allowed (`governance/RULEBOOK.md` B4).
   Regression test: `python -m unittest tests.test_gmail_deny_hook`.
   GitHub merge is allowed after required checks; do not hook-deny it.
 
