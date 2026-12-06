@@ -68,7 +68,7 @@ _API_DESC_FLAGS = r"(?:--body|--title|--description|--message|-m|--body-file)"
 
 # Case 1: `<flag> "...text..."` — plain quoted string.
 def _desc_quoted_re(flags: str) -> "re.Pattern":
-    return re.compile(rf"{flags}(\s*=?\s*)(['\"])((?:\\.|(?!\2).)*)\2", re.DOTALL)
+    return re.compile(rf"(?<![\w-]){flags}(\s*=?\s*)(['\"])((?:\\.|(?!\2).)*)\2", re.DOTALL)
 
 
 _DESC_QUOTED_RE = _desc_quoted_re(_DESC_FLAGS)
@@ -80,7 +80,7 @@ _API_DESC_QUOTED_RE = _desc_quoted_re(_API_DESC_FLAGS)
 # for any other purpose (e.g. actually piped into a shell) is untouched.
 def _desc_heredoc_re(flags: str) -> "re.Pattern":
     return re.compile(
-        rf"{flags}\s*=?\s*(['\"]?)\$\(\s*cat\s+<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*\r?\n"
+        rf"(?<![\w-]){flags}\s*=?\s*(['\"]?)\$\(\s*cat\s+<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*\r?\n"
         r"(.*?\r?\n)"
         r"[ \t]*\3[ \t]*\)\1",
         re.DOTALL,
@@ -314,6 +314,10 @@ def _push_rest_denied(rest: str) -> bool:
     or prune remote refs, or hide such an argument from this check."""
     if re.search(r"\$'|(?<!\$)\{|[*?\[]", rest):  # ANSI-C quoting, brace/glob expansion
         return True
+    # $ / backtick expansion is a guess, not a known value: fail closed, except the exact
+    # `"$(git branch --show-current)"` this project's own push commands use.
+    if re.search(r"[$`]", re.sub(r"(?<![^\s=])\"?\$\(git branch --show-current\)\"?(?=\s|$)", "", rest)):
+        return True
     for w in _WORD_RE.findall(rest.replace("\\", "")):
         if w.startswith("--") and len(w) > 2:
             flag = w.split("=", 1)[0]
@@ -355,7 +359,7 @@ _CLI_LONG_ARG = {
     "gh": ("method", "header", "field", "raw-field", "jq", "template", "preview", "input",
            "cache", "hostname"),
 }
-_CLI_LONG_FLAG = {"curl": ("get", "head", "globoff"), "gh": ("include", "paginate", "silent",
+_CLI_LONG_FLAG = {"curl": ("get", "head", "globoff", "next"), "gh": ("include", "paginate", "silent",
                                                                  "verbose", "slurp")}
 
 
@@ -440,6 +444,18 @@ def _graphql_body_unreadable(tool: str, opts: list) -> bool:
     return False
 
 
+def _http_target_unreadable(tool: str, args: list, opts: list, targets: list) -> bool:
+    """True if a write's target may come from somewhere the hook does not read:
+    a curl config file or stdin (-K/--config), a second request (--next/-:), a wget
+    input list or startup command (-i/--input-file, -e/--execute), or no target word."""
+    names = {n for n, _ in opts}
+    if tool == "curl" and names & {"K", "config", "next", ":"}:
+        return True
+    if tool == "wget" and any(re.fullmatch(r"-[A-Za-z]*[ie]|-[ie].+|--(?:input-file|execute)(?:=.*)?", w) for w in args):
+        return True
+    return not targets
+
+
 def _http_path_denied(words: list) -> bool:
     """True if a write could reach a ref, ruleset, branch protection or rename,
     or its target cannot be read: dot segments, curl globs, variables."""
@@ -474,7 +490,7 @@ _GIT_GLOBAL_OPTS = (
 _STASH_BEFORE_PUSH_RE = re.compile(rf"(?:^|[\s;&|(`'\"])git{_GIT_GLOBAL_OPTS}\s+stash\s+$")
 
 
-def check_ref_deletion(cmd: str, api_cmd: str) -> None:
+def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
     """RULEBOOK B1/B5: deny every shell-level remote ref deletion or write
     (git push, gh api, curl, wget, httpie, GraphQL); allow only the exact
     delete-merged-branch.py command."""
@@ -500,15 +516,19 @@ def check_ref_deletion(cmd: str, api_cmd: str) -> None:
                     continue
                 if _push_rest_denied(stmt[m.end():]):
                     deny(_DENY_DELETE)
-    for stmt in _statements(api_cmd):
+    def _call(stmt: str) -> tuple:
         words = _shell_words(stmt)
-        flat = " ".join(words)
         tool, idx = _http_tool(words)
         args = words[idx + 1:] if tool else []
         if tool in ("curl", "gh"):
             opts, targets = _parse_cli(tool, args)
         else:
             opts, targets = [], [w for w in args if not w.startswith("-")]
+        return words, tool, args, opts, targets
+
+    for stmt in _statements(api_cmd):
+        words, tool, args, opts, targets = _call(stmt)
+        flat = " ".join(words)
         if re.search(r"\bgraphql\b", flat) and (
                 _GRAPHQL_DENY_RE.search(flat) or re.search(r"=@|--input\b|query=\$", flat)
                 or _graphql_body_unreadable(tool, opts)):
@@ -517,8 +537,13 @@ def check_ref_deletion(cmd: str, api_cmd: str) -> None:
                 "bodies the hook cannot read (from a file, stdin or a variable), are "
                 "banned (RULEBOOK B1, B5)."
             )
+    # REST targets are read from the unstripped command: blanking descriptive text must
+    # never hide a real URL or path (a quoted shell word stays one word either way).
+    for stmt in _statements(raw_cmd if raw_cmd is not None else api_cmd):
+        words, tool, args, opts, targets = _call(stmt)
         if tool and _http_methods(tool, args, opts) and (
-                re.search(r"\$'", stmt) or _http_path_denied(targets)):
+                re.search(r"\$'", stmt) or _http_path_denied(targets)
+                or _http_target_unreadable(tool, args, opts, targets)):
             deny(
                 "Blocked: REST writes to git refs, rulesets, branch protection or "
                 "renames, or to a path the hook cannot read (dot segments, globs, "
@@ -637,7 +662,7 @@ def check_credential_leak(cmd: str) -> None:
 def check_all(cmd: str, depth: int = 0) -> None:
     scan_cmd = _strip_non_executed_text(cmd)
     check_git_patterns(scan_cmd)
-    check_ref_deletion(scan_cmd, _strip_non_executed_text(cmd, api=True))
+    check_ref_deletion(scan_cmd, _strip_non_executed_text(cmd, api=True), cmd)
     check_config_writes(scan_cmd)
     check_github_cli(scan_cmd)
     check_deploy_patterns(scan_cmd)

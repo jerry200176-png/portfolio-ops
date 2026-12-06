@@ -60,6 +60,10 @@ SAFE = [
     # Mentions of the script that are not an invocation.
     "python3 scripts/delete-merged-branch.py --help",
     "git add scripts/delete-merged-branch.py tests/test_delete_merged_branch.py",
+    # #144 security fixes keep ordinary use working.
+    "curl -K /tmp/read.cfg https://example.com",
+    "git push -q origin $(git branch --show-current)",
+    "git commit -m 'curl -X DELETE -K and git push \"$BR\" are now blocked'",
     # Reads (Codex P2: curl -f is --fail, not a body).
     "curl -f https://api.github.com/repos/o/r/git/refs/heads/main",
     "curl -fsSL https://api.github.com/repos/o/r/rulesets",
@@ -82,7 +86,6 @@ SAFE = [
     "git push --set-upstream origin feature/x",
     "git push --no-verify --porcelain origin x --signed=if-asked",
     'git push -u origin "$(git branch --show-current)"',
-    'git push origin HEAD:"$BR"',
     "git stash push -- ':(exclude)x'",
     "git stash push -m wip",
     "git -C ~/repos/push-notifications log --oneline -3",
@@ -358,6 +361,25 @@ DANGEROUS = [
     # heredoc-via-$(cat) smuggled into bash -c (NOT a descriptive flag) must
     # still execute-scan the heredoc body.
     'bash -c "$(cat <<\'EOF\'\ngit reset --hard\nEOF\n)"',
+    # #144 security review 2026-12-06, finding 1: a write whose target the hook cannot read.
+    "curl -X DELETE -K /tmp/req.cfg",
+    "curl -X DELETE --config /tmp/req.cfg https://api.github.com/repos/o/r/issues/1",
+    "curl -X DELETE -K - < /tmp/req.cfg",
+    "curl https://example.com --next -X DELETE -K /tmp/req.cfg",
+    "curl -X DELETE https://example.com -: -K /tmp/req.cfg",
+    "curl -X DELETE",
+    "wget --method=DELETE -i /tmp/urls.txt",
+    "wget --method=DELETE --input-file=/tmp/urls.txt",
+    "wget --method=DELETE -e input=/tmp/urls.txt",
+    # finding 2: a descriptive-flag look-alike inside a word must not blank the real target.
+    'curl -X DELETE x-m"https://api.github.com/repos/o/r/git/refs/heads/main"',
+    'curl -X DELETE x--message"https://api.github.com/repos/o/r/git/refs/heads/main"',
+    # finding 3: expansion in push arguments is unknown, so it fails closed.
+    'git push origin "$BR"',
+    'git push origin HEAD:"$BR"',  # was allowed; $BR may be main or a tag (finding 3)
+    "git push origin `git branch --show-current`",
+    'git push origin "$(git branch --show-current):main"',
+    'git push origin "$(git branch --show-current)" "$X"',
 ]
 
 
