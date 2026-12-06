@@ -17,5 +17,16 @@ spec:
   healthUrl: https://daan.lifenet.com.tw/api/v1/health
   versionUrl: https://daan.lifenet.com.tw/version.json
   recoveryOwner: founder
-  lastVerifiedAt: "2026-09-04T18:05:00+08:00"
+  lastVerifiedAt: "2026-11-29T00:30:00+08:00"
   evidenceTtlHours: 24
+  dataGovernance:
+    classification: L4
+    dataOwner: founder
+    piiInventory: docs/REF_PRIVACY_DATA_INVENTORY.md
+    retentionPolicy: founder_option_a_2026-11-17
+    backupCadence: daily_gdrive_and_deploy_verify
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    lastPiiReviewAt: "2026-11-29"
+    restoreDrillCycleDays: 90
+    lastRestoreDrillAt: "2026-10-21"

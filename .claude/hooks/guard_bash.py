@@ -201,7 +201,7 @@ def check_git_patterns(cmd: str) -> None:
 
 # --- Remote branch deletion and ref writes (RULEBOOK B1, B5) -----------------
 # Every shell-level remote branch/tag deletion and ref write is denied, as
-# strictly as before B5 2.2.0 or more. A text hook cannot parse shell, curl
+# strictly as before B5 2.5.0 or more. A text hook cannot parse shell, curl
 # and git exactly (quoting, comments, globbing, URL normalization, option
 # prefixes, config), so it never approves a deletion it parsed (review of PR
 # #144). The one allowed path is `scripts/delete-merged-branch.py`, which

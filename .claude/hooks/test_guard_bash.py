@@ -52,7 +52,7 @@ SAFE = [
     'EOF\n)"',
     "git commit -m 'mentions git reset --hard and git push --force in the message'",
     'gh issue comment 1 --body "run: vercel deploy --prod (do not actually run this)"',
-    # RULEBOOK B5 (2.2.0): the only allowed deletion command, exactly this form
+    # RULEBOOK B5 (2.5.0): the only allowed deletion command, exactly this form
     # (the script verifies the branch through the GitHub API before deleting).
     "python3 scripts/delete-merged-branch.py --repo jerry200176-png/portfolio-ops --branch chore/old-x",
     "python3 scripts/delete-merged-branch.py --repo o/r --branch claude/old-x --dry-run",

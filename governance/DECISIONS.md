@@ -79,9 +79,41 @@ follow the same form.
   policy, Agent bootstrap and Portfolio agent contract, so `max_always_loaded_lines` is back at
   the default 300 (K1; the temporary 340 in D-0003 is retired).
 
-## D-0005 Agents may delete stale remote branches through one verified script (2026-10-23)
+## D-0005 Review model follows risk (K3) (2026-11-11)
 
-- **Status:** Accepted (Founder-directed via the coordinating session). Rulebook 2.2.0. Widens
+- **Status:** Accepted (Founder-directed via the coordinating session). Rulebook 2.2.0.
+- **Context:** Founder, 2026-11-11, in reply to the proposal "R0 docs-only PR reviews use a small
+  model; UI migration one page PR at a time": 「可以呀 省點token」. Asked whether to amend the
+  rulebook so it matches, he chose 「修訂規則書 K3」. Measured review cost showed top-model final
+  review of docs-only and other low-risk PRs dominated token spend.
+- **Decision:** K3 now routes the D3 final-head review by risk: R0/R1 may use a smaller model; R2
+  keeps a fresh-context reviewer on a mid or top model as the product's lane table says; R3
+  (money, auth, PII, data repair, control plane) stays on the top model; design, security and
+  billing logic stay on the top model. D3 independence (reviewer is not the implementer) and every
+  F, B and T item are unchanged. Not capability-widening under section 11.
+- **Consequences:** Product repos re-vendor with `scripts/check-rulebook.py --update <sha>`.
+  AllTrue does not vendor the rulebook, so nothing to do there.
+
+## D-0006 Limit subagent fan-out (K7) (2026-11-18)
+
+- **Status:** Accepted (Founder-directed via the coordinating session). Rulebook 2.3.0.
+- **Context:** A usage audit on 2026-08-08 found that subagent fan-out, not code size, used 96% of
+  the weekly quota. The limit lived only in the Founder's local Claude settings, which cloud
+  sessions cannot see. On 2026-11-18 the local report still showed 76 subagent starts in one day,
+  60 of them general-purpose. Asked whether to put the limit into every governed repo, the
+  Founder chose 「A」 (all four repos).
+- **Decision:** New K7: main agent first; at most 2 subagents at once; no subagent starts another;
+  file search goes to a read-only small-model agent; above 6 in one session, say why before starting another
+  (a self-report, not a wait for a human).
+  Exceptions: security incident, clearly independent large investigations, a Founder ask. This
+  narrows agent behavior, so it is not capability-widening under section 11. K3 (which model) and
+  D3 (independent review) are unchanged.
+- **Consequences:** Product repos re-vendor with `scripts/check-rulebook.py --update <sha>`.
+  AllTrue does not vendor the rulebook; it gets the same lines in its own `CLAUDE.md`.
+
+## D-0008 Agents may delete stale remote branches through one verified script (2026-10-23)
+
+- **Status:** Accepted (Founder-directed via the coordinating session). Rulebook 2.5.0. Widens
   agent capability, so per RULEBOOK section 11 the PR (opened 2026-10-23T16:30Z, 2026-10-24
   00:30 Asia/Taipei) merges no earlier than 2026-10-25 00:30 Asia/Taipei (2026-10-24T16:30Z).
   B1 is unchanged.

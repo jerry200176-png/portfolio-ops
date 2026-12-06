@@ -40,6 +40,7 @@ writing.
 | Credential file via **symlink** | `cat innocuous_name` → symlinks to `.env` | **Bypassed** — filename-text matching only | Fixed — resolves `cat`/`head`/`tail`/`less`/`more` path arguments with `os.path.realpath` and checks the resolved target |
 | GitHub merge tool, synonym server names | `mcp__other_github_server__merge_pull_request` | **Not covered** — matcher was one exact tool name | **2026-08-15:** matcher **removed**. R0–R2 merge after required checks is fleet-autonomous (`docs/fleet-merge-policy.md`). GitHub required checks remain the backstop. |
 | Gmail mutation tool name variants | `mcp__claude_ai_Gmail__update_label` | **Bypassed — this tool existed and was simply missing from the original deny list** | Fixed — added, plus defensive coverage for plausible future verbs (send/trash/archive/batch-delete/batch-modify) |
+| Gmail destructive tools under the cloud server name | `mcp__Gmail__trash_message`, `mcp__Gmail__trash_thread` | **Not covered (2026-10-15)** — matcher named only `mcp__claude_ai_Gmail__*`, so cloud sessions had no hook enforcement of the machine ban | Fixed — regex matcher over any `*gmail*` server and any `trash`/`delete`/`spam` tool, an exact-name matcher for both schemes, and `permissions.deny` entries; `tests/test_gmail_deny_hook.py` |
 | PR body / commit message *describing* a dangerous command | `gh pr create --body "$(cat <<'EOF'\nBlocks git reset --hard\nEOF\n)"` | **Bypassed live in an actual session** — unanchored git-destructive patterns matched the literal phrase inside descriptive text, not just real invocations | Fixed — `_strip_non_executed_text` blanks text captured specifically as the value of `-m`/`--body`/`--title`/`--description`/`--message`/`-F`/`--body-file`, including the `$(cat <<'EOF' ... EOF)` shape this project's own commit/PR conventions use, before pattern scanning |
 | Remote branch deletion via the shell (RULEBOOK B5) | `git push origin --delete old-feature`, `gh api -X DELETE .../git/refs/heads/x` | Main denied `git push --delete` and `:<ref>` (with a false positive on `git push origin HEAD:refs/heads/x`), but **missed** `git push -d`, `gh api`/`curl` DELETE and the shapes below | **2026-10-23 (D-0005):** every shell-level deletion is denied; the only path besides `gh pr merge --delete-branch` is `python3 scripts/delete-merged-branch.py --repo <o>/<n> --branch <b>`, allowed only as the whole command (section below) |
 | Hook-approved deletions (first two revisions of PR #144) | `git push --del`, `xargs -I BR git push origin --delete BR`, `--delete refs/heads/ok '#' refs/heads/main`, `curl -X DELETE ".../heads/m[a-a]in"`, `".../heads/old;anything/../main"`, multi-line `bash -c`/`for` wrappers, `git config -- remote.origin.push :refs/heads/main --get` | **Bypassed** in review: 4 P1 (fresh-context reviewer) + 5 P1 (Codex), each a shell, curl or git parsing quirk | Fixed by design: the hook never approves a deletion it parsed. All are regression cases and are denied wholesale |
@@ -83,10 +84,10 @@ piped to `python3 -` as a string literal, never executed as shell) can
 still be falsely denied — accepted as a rare, safe-direction false positive
 rather than attempting full shell parsing (see "not a sandbox," above).
 
-## Remote branch deletion (RULEBOOK B5, 2.2.0)
+## Remote branch deletion (RULEBOOK B5, 2.5.0)
 
 The hook denies every shell-level remote branch or tag deletion and ref write, as strictly as
-before B5 2.2.0 or more (`governance/DECISIONS.md` D-0005). Two earlier revisions of PR #144 let
+before B5 2.5.0 or more (`governance/DECISIONS.md` D-0008). Two earlier revisions of PR #144 let
 the hook approve a parsed `git push --delete` or REST DELETE; review found 9 P1 bypasses, each a
 case where the hook's reading of the command differed from what shell, curl or git would do. A
 text hook cannot close that class, so it never approves a deletion it parsed:
