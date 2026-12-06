@@ -382,6 +382,9 @@ DANGEROUS = [
     "wget --no-config --method=DELETE --exec=input=/tmp/urls.txt https://example.com",
     "git() { echo :main; }; git push origin \"$(git branch --show-current)\"",
     "alias git=x; git push origin \"$(git branch --show-current)\"",
+    # third review: the stripped (api) statements are always GraphQL-checked, even when identical to raw.
+    "printf '%s' 'graphql deleteRef' | bash",
+    "echo graphql deleteRef",
     "gh api graphql -f query='mutation { deleteRef(input:{refId:\"x\"}) { clientMutationId } }' x--message\"y\"",
     # finding 2: a descriptive-flag look-alike inside a word must not blank the real target.
     'curl -X DELETE x-m"https://api.github.com/repos/o/r/git/refs/heads/main"',

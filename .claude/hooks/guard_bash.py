@@ -545,9 +545,9 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
         return words, tool, args, opts, targets
 
     raw_stmts = _statements(raw_cmd) if raw_cmd is not None else []
-    for stmt in _statements(api_cmd) + raw_stmts:
+    for is_raw, stmt in [(False, s) for s in _statements(api_cmd)] + [(True, s) for s in raw_stmts]:
         words, tool, args, opts, targets = _call(stmt)
-        if stmt in raw_stmts and not tool:  # raw text: only real client calls, not messages
+        if is_raw and not tool:  # raw text: only real client calls, not messages
             continue
         flat = " ".join(words)
         if re.search(r"\bgraphql\b", flat) and (
