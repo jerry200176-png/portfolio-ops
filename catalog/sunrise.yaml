@@ -17,5 +17,16 @@ spec:
   healthUrl: https://sunrise-cafe-six.vercel.app/api/booking-health
   versionUrl: https://sunrise-cafe-six.vercel.app/api/version
   recoveryOwner: founder
-  lastVerifiedAt: "2026-09-04T18:05:00+08:00"
+  lastVerifiedAt: "2026-11-28T21:40:00+08:00"
   evidenceTtlHours: 24
+  dataGovernance:
+    classification: L3
+    dataOwner: founder
+    piiInventory: SECURITY.md
+    retentionPolicy: operational_rls_service_role
+    backupCadence: free_path_db_backup_drill
+    reviewCycleDays: 90
+    lastAccessReviewAt: "2026-11-29"
+    lastPiiReviewAt: "2026-11-28"
+    restoreDrillCycleDays: 90
+    lastRestoreDrillAt: "2026-11-28"
