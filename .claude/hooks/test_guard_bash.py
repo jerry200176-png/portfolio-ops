@@ -62,6 +62,8 @@ SAFE = [
     "git add scripts/delete-merged-branch.py tests/test_delete_merged_branch.py",
     # #144 security fixes keep ordinary use working.
     "curl -K /tmp/read.cfg https://example.com",
+    "curl -q -X POST https://api.github.com/repos/o/r/issues/1/comments -d '{\"body\":\"x\"}'",
+    "wget --no-config --method=POST --body-data=x https://example.com/hook",
     "git push -q origin $(git branch --show-current)",
     "git commit -m 'curl -X DELETE -K and git push \"$BR\" are now blocked'",
     # Reads (Codex P2: curl -f is --fail, not a body).
@@ -74,7 +76,7 @@ SAFE = [
     # the stash exemption still covers the real `git [global options] stash push`.
     "curl -G -d per_page=100 https://api.github.com/repos/o/r/git/refs",
     "curl --get --data per_page=100 https://api.github.com/repos/o/r/rulesets",
-    "curl -fsSL https://api.github.com/graphql -d '{\"query\":\"{ viewer { login } }\"}'",
+    "curl -q -fsSL https://api.github.com/graphql -d '{\"query\":\"{ viewer { login } }\"}'",  # writes skip .curlrc
     "git -C /tmp/x stash push -m wip",
     "git --no-pager stash push -m wip",
     'git stash push -m "wip: push it"',
@@ -371,6 +373,16 @@ DANGEROUS = [
     "wget --method=DELETE -i /tmp/urls.txt",
     "wget --method=DELETE --input-file=/tmp/urls.txt",
     "wget --method=DELETE -e input=/tmp/urls.txt",
+    # second review of the fix: default config files and option spellings.
+    "curl -fsSL https://api.github.com/graphql -d '{\"query\":\"{ viewer { login } }\"}'",  # no -q: .curlrc may add a URL
+    "curl -X DELETE https://api.github.com/repos/o/r/issues/1",
+    "wget --method=DELETE https://api.github.com/repos/o/r/issues/1",
+    "wget --no-config --method=DELETE -qi /tmp/urls.txt",
+    "wget --no-config --method=DELETE --input=/tmp/urls.txt",
+    "wget --no-config --method=DELETE --exec=input=/tmp/urls.txt https://example.com",
+    "git() { echo :main; }; git push origin \"$(git branch --show-current)\"",
+    "alias git=x; git push origin \"$(git branch --show-current)\"",
+    "gh api graphql -f query='mutation { deleteRef(input:{refId:\"x\"}) { clientMutationId } }' x--message\"y\"",
     # finding 2: a descriptive-flag look-alike inside a word must not blank the real target.
     'curl -X DELETE x-m"https://api.github.com/repos/o/r/git/refs/heads/main"',
     'curl -X DELETE x--message"https://api.github.com/repos/o/r/git/refs/heads/main"',

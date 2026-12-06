@@ -68,7 +68,7 @@ _API_DESC_FLAGS = r"(?:--body|--title|--description|--message|-m|--body-file)"
 
 # Case 1: `<flag> "...text..."` — plain quoted string.
 def _desc_quoted_re(flags: str) -> "re.Pattern":
-    return re.compile(rf"(?<![\w-]){flags}(\s*=?\s*)(['\"])((?:\\.|(?!\2).)*)\2", re.DOTALL)
+    return re.compile(rf"(?<![^\s]){flags}(\s*=?\s*)(['\"])((?:\\.|(?!\2).)*)\2", re.DOTALL)
 
 
 _DESC_QUOTED_RE = _desc_quoted_re(_DESC_FLAGS)
@@ -80,7 +80,7 @@ _API_DESC_QUOTED_RE = _desc_quoted_re(_API_DESC_FLAGS)
 # for any other purpose (e.g. actually piped into a shell) is untouched.
 def _desc_heredoc_re(flags: str) -> "re.Pattern":
     return re.compile(
-        rf"(?<![\w-]){flags}\s*=?\s*(['\"]?)\$\(\s*cat\s+<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*\r?\n"
+        rf"(?<![^\s]){flags}\s*=?\s*(['\"]?)\$\(\s*cat\s+<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*\r?\n"
         r"(.*?\r?\n)"
         r"[ \t]*\3[ \t]*\)\1",
         re.DOTALL,
@@ -309,14 +309,18 @@ def _shell_words(stmt: str) -> list:
         return re.sub(r"[\\'\"]", " ", stmt).split()
 
 
-def _push_rest_denied(rest: str) -> bool:
+def _push_rest_denied(rest: str, single: bool = False) -> bool:
     """True if the arguments after a `push` word could delete, force, mirror
     or prune remote refs, or hide such an argument from this check."""
     if re.search(r"\$'|(?<!\$)\{|[*?\[]", rest):  # ANSI-C quoting, brace/glob expansion
         return True
     # $ / backtick expansion is a guess, not a known value: fail closed, except the exact
     # `"$(git branch --show-current)"` this project's own push commands use.
-    if re.search(r"[$`]", re.sub(r"(?<![^\s=])\"?\$\(git branch --show-current\)\"?(?=\s|$)", "", rest)):
+    # Only in a one-statement command: an earlier function, alias or PATH change could make
+    # `git branch` print `:main`.
+    if single:
+        rest = re.sub(r"(?<![^\s=])\"?\$\(git branch --show-current\)\"?(?=\s|$)", "", rest)
+    if re.search(r"[$`]", rest):
         return True
     for w in _WORD_RE.findall(rest.replace("\\", "")):
         if w.startswith("--") and len(w) > 2:
@@ -446,13 +450,26 @@ def _graphql_body_unreadable(tool: str, opts: list) -> bool:
 
 def _http_target_unreadable(tool: str, args: list, opts: list, targets: list) -> bool:
     """True if a write's target may come from somewhere the hook does not read:
-    a curl config file or stdin (-K/--config), a second request (--next/-:), a wget
-    input list or startup command (-i/--input-file, -e/--execute), or no target word."""
+    a curl config file or stdin (-K/--config, or a default .curlrc unless -q comes first),
+    a second request (--next/-:), a wgetrc (unless --no-config), a wget input list or
+    startup command (-i/--input-file, -e/--execute), or no target word."""
     names = {n for n, _ in opts}
-    if tool == "curl" and names & {"K", "config", "next", ":"}:
-        return True
-    if tool == "wget" and any(re.fullmatch(r"-[A-Za-z]*[ie]|-[ie].+|--(?:input-file|execute)(?:=.*)?", w) for w in args):
-        return True
+    if tool == "curl":
+        # A default ~/.curlrc (or $CURL_HOME) can add a target too: writes must start with -q.
+        if not args or args[0] not in ("-q", "--disable") or names & {"K", "config", "next", ":"}:
+            return True
+    if tool == "wget":
+        # Same for wgetrc: writes need --no-config; any short cluster with i/e and any
+        # prefix of --input-file/--execute/--config fail closed.
+        if "--no-config" not in args:
+            return True
+        for w in args:
+            if w.startswith("--"):
+                name = w[2:].split("=", 1)[0]
+                if name and any(x.startswith(name) for x in ("input-file", "execute", "config")):
+                    return True
+            elif w.startswith("-") and len(w) > 1 and set(w[1:]) & {"i", "e"}:
+                return True
     return not targets
 
 
@@ -504,6 +521,7 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
                 "chaining, quoting, loop or substitution (RULEBOOK B5)."
             )
         return
+    single = len(_statements(cmd)) == 1 and not re.search(r"\(\s*\)|\b(?:function|alias)\b|\bPATH=", cmd)
     for raw in _statements(cmd):
         # Check both the raw text (it still shows $'...', braces and quoting) and
         # bash's quote removal of it (`git \push`, `pu\sh`, `'pu'sh`, `p"u"sh` are push).
@@ -514,7 +532,7 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
             for m in _PUSH_WORD_RE.finditer(stmt):
                 if _STASH_BEFORE_PUSH_RE.search(stmt[: m.start()]):  # git stash push <pathspec>
                     continue
-                if _push_rest_denied(stmt[m.end():]):
+                if _push_rest_denied(stmt[m.end():], single):
                     deny(_DENY_DELETE)
     def _call(stmt: str) -> tuple:
         words = _shell_words(stmt)
@@ -526,8 +544,11 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
             opts, targets = [], [w for w in args if not w.startswith("-")]
         return words, tool, args, opts, targets
 
-    for stmt in _statements(api_cmd):
+    raw_stmts = _statements(raw_cmd) if raw_cmd is not None else []
+    for stmt in _statements(api_cmd) + raw_stmts:
         words, tool, args, opts, targets = _call(stmt)
+        if stmt in raw_stmts and not tool:  # raw text: only real client calls, not messages
+            continue
         flat = " ".join(words)
         if re.search(r"\bgraphql\b", flat) and (
                 _GRAPHQL_DENY_RE.search(flat) or re.search(r"=@|--input\b|query=\$", flat)
@@ -547,7 +568,8 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
             deny(
                 "Blocked: REST writes to git refs, rulesets, branch protection or "
                 "renames, or to a path the hook cannot read (dot segments, globs, "
-                "variables), are banned (RULEBOOK B1, B5). " + _DELETE_HINT
+                "variables, config files: start curl writes with -q, give wget "
+                "--no-config), are banned (RULEBOOK B1, B5). " + _DELETE_HINT
             )
 
 
