@@ -488,7 +488,7 @@ entries:
     license: Apache-2.0
     confidence: low
     status: existing_cleanup_candidate
-    rejection_reason: One of three redundant generic design systems (carbon, fluentui, primer) starred with no tie to either product's actual UI stack (Sunrise uses shadcn/radix; AllTrue uses Filament/Livewire) — recommend keeping at most one as general inspiration
+    rejection_reason: One of three redundant generic design systems (carbon, fluentui, primer) starred with no tie to either product's actual UI stack (Sunrise uses shadcn/radix; AllTrue uses Vue 3 / shadcn-vue) — recommend keeping at most one as general inspiration
 
   - repo: microsoft/fluentui
     category: SaaS Product & UX
