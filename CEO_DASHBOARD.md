@@ -1,6 +1,18 @@
 # CEO Dashboard
 
-## Current portfolio state — 2026-10-04
+## Current portfolio state — 2026-12-06
+
+Live public runtime check at `2026-12-06T18:14:00+08:00` (separate from GitHub `main` candidates; runtime health alone does not establish product acceptance):
+
+| Product | Serving SHA (`version.json` / `/api/version`) | Public Health | Open `priority:p0` / `priority:p1` labels | Notes |
+|---|---|---|---|---|
+| **AllTrue System** (`php`, `laravel`, `vue`, `shadcn-vue`, `line`) | `0289923c994a7aa4ae75a0404d02046e2009083c` (`2026-12-06T08:57:18Z`) | `200` (`status: ok`) | `0` / `30` (public label count) | `main` ahead with PRs `#5984` / `#5985` awaiting next release train; `agent-start` and Exo retired |
+| **Sunrise Cafe** (`typescript`, `nextjs`, `supabase`, `line`) | `83878710f55ef620f05676b1586fc89e5c0b4e7c` | `200` (`ok: true`, `rate_limit_grade: degraded_per_isolate`) | `0` / `4` (public label count) | Serving current `main` (`#634` live); F1 migration packages (`#441`, `#631`) require Founder execution |
+| **帳本 Bookkeeping** (`python`, `docker`, `firefly-iii`) | `809034b1568d4ac994c790e827e1e939448cc30b` (`2026-12-06T11:05:06+08:00`) | `200` (`OK`) | `0` / `0` | Live at `https://ledger.lifenet.com.tw` (Firefly III 6.7.12, restore drill verified 2026-12-06) |
+
+Historical snapshots below are preserved verbatim for audit trail and are no longer current operational state.
+
+## Historical snapshot — 2026-10-04
 
 The current public runtime snapshot is in
 [production-identity-public.md](reports/2026-10-04/production-identity-public.md)
