@@ -274,7 +274,7 @@ entries:
   - repo: filamentphp/filament
     category: Laravel & PHP
     relevant_to: [alltrue]
-    use_for: Admin panel framework — AllTrue's own admin UI approach
+    use_for: Laravel admin panel reference (historical inspiration; AllTrue UI uses Vue 3 / shadcn-vue, not Filament/Livewire)
     maintenance_status: active
     license: MIT
     confidence: high

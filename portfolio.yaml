@@ -122,7 +122,7 @@ meta:
     name: Agent session launcher
     local_path: /home/jerry/workspace/agent-control
     github_repo: null
-    note: canonical session kernel (source under portfolio-ops/agent-control; installed runtime at workspace/agent-control)
+    note: retired local session launcher (historical reference; cloud sessions and plain git worktrees replaced agent-start)
   - id: engineering-intelligence
     name: Engineering Intelligence
     local_path: /home/jerry/workspace/engineering-intelligence
