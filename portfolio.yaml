@@ -97,6 +97,7 @@ projects:
     production:
       version_url: https://ledger.lifenet.com.tw/version.json
       health_url: https://ledger.lifenet.com.tw/health
+      health_format: ok-text
     latest_activity: "2026-12-06"
     last_verified_at: "2026-12-06T18:14:00+08:00"
     source_commit: "809034b1568d4ac994c790e827e1e939448cc30b"

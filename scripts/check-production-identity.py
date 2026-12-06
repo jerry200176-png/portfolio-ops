@@ -11,6 +11,7 @@ import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -22,10 +23,14 @@ REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 PENDING_STATES = frozenset({"waiting", "pending", "queued", "in_progress"})
 
 
-def fetch_json(url: str, timeout: float = 8.0) -> dict:
+def fetch_json(url: str, timeout: float = 8.0, *, allow_plain_health: bool = False) -> dict:
     request = urllib.request.Request(url, headers={"User-Agent": "portfolio-ops-identity-probe"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+        body = response.read().decode("utf-8")
+        # Firefly's health endpoint returns HTTP 200 and the literal body OK.
+        if allow_plain_health and response.status == 200 and body.strip() == "OK":
+            return {"status": "ok"}
+    payload = json.loads(body)
     if not isinstance(payload, dict):
         raise ValueError("response is not a JSON object")
     return payload
@@ -117,7 +122,8 @@ def pending_deployment(repo: str, serving_sha: str | None, now: datetime,
 
 
 def probe(portfolio: dict, fetch: Callable[[str], dict], now: datetime,
-          github_fetch: Callable[[str], dict | list] | None = None) -> dict:
+          github_fetch: Callable[[str], dict | list] | None = None, *,
+          health_fetch: Callable[[str], dict] | None = None) -> dict:
     """Classify only what the configured read-only endpoints actually prove.
 
     RUNTIME_VERIFIED means a full source SHA was observed and the health endpoint was
@@ -149,7 +155,8 @@ def probe(portfolio: dict, fetch: Callable[[str], dict], now: datetime,
         version_url = prod.get("version_url")
         if health_url:
             try:
-                health = fetch(health_url)
+                read_health = health_fetch if prod.get("health_format") == "ok-text" else None
+                health = (read_health or fetch)(health_url)
                 row["health_details"] = {
                     key: health[key]
                     for key in ("rate_limit_mode", "rate_limit_grade")
@@ -239,7 +246,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--portfolio", type=Path, default=ROOT / "portfolio.yaml")
     args = parser.parse_args(argv)
     portfolio = yaml.safe_load(args.portfolio.read_text(encoding="utf-8"))
-    report = probe(portfolio, fetch_json, datetime.now(timezone.utc), fetch_github)
+    report = probe(
+        portfolio, fetch_json, datetime.now(timezone.utc), fetch_github,
+        health_fetch=partial(fetch_json, allow_plain_health=True),
+    )
     markdown = render_markdown(report)
     print(markdown, end="")
     if args.json_out:

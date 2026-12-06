@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import unittest
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +48,31 @@ class ProductionIdentityTests(unittest.TestCase):
             raise AssertionError(f"staged project probed: {url}")
 
         self.assertEqual(MODULE.probe(staged, fetch, NOW)["projects"], [])
+
+    def test_plain_health_requires_http_200_and_does_not_replace_the_exact_sha(self) -> None:
+        health_fetch = partial(MODULE.fetch_json, allow_plain_health=True)
+        for health_format, health_status, health_body, version_body, expected_health, expected_state in [
+            ("ok-text", 200, b"OK\n", {"commit": SHA_A[:7], "build_sha": SHA_A}, "HEALTHY", "RUNTIME_VERIFIED"),
+            ("ok-text", 200, b"OK", {"commit": SHA_A[:7]}, "HEALTHY", "UNKNOWN"),
+            ("ok-text", 202, b"OK", {"build_sha": SHA_A}, "UNKNOWN", "DEPLOYED"),
+            ("ok-text", 200, b"<html>OK</html>", {"build_sha": SHA_A}, "UNKNOWN", "DEPLOYED"),
+            ("json", 200, b"OK", {"build_sha": SHA_A}, "UNKNOWN", "DEPLOYED"),
+            ("ok-text", 200, b'{"ok":true,"rate_limit_grade":"degraded_per_isolate"}',
+             {"build_sha": SHA_A}, "DEGRADED", "RUNTIME_DEGRADED"),
+        ]:
+            with self.subTest(health_format=health_format, health_status=health_status, health_body=health_body, version=version_body):
+                configured = portfolio()
+                configured["projects"][0]["production"]["health_format"] = health_format
+                health_response = MagicMock(status=health_status)
+                health_response.__enter__.return_value = health_response
+                health_response.read.return_value = health_body
+                version_response = MagicMock(status=200)
+                version_response.__enter__.return_value = version_response
+                version_response.read.return_value = json.dumps(version_body).encode()
+                with patch.object(MODULE.urllib.request, "urlopen", side_effect=[health_response, version_response]):
+                    row = MODULE.probe(configured, MODULE.fetch_json, NOW, health_fetch=health_fetch)["projects"][0]
+                self.assertEqual(row["health"], expected_health)
+                self.assertEqual(row["delivery_state"], expected_state)
 
     def test_matching_full_sha_and_health_are_runtime_verified(self) -> None:
         responses = {"https://example.test/health": {"ok": True},
