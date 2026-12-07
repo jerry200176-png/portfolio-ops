@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import unittest
+import urllib.error
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 
@@ -166,6 +170,7 @@ class ProductionIdentityTests(unittest.TestCase):
         row = MODULE.probe(portfolio(), responses.__getitem__, NOW, api)["projects"][0]
         self.assertEqual(row["candidate_sha"], SHA_B)
         self.assertEqual(row["protected_blocker"], "UNKNOWN")
+        self.assertEqual(row["github_evidence_error"], "Approval evidence unavailable")
 
     def test_old_successful_deployment_is_not_candidate(self) -> None:
         responses = {"https://example.test/health": {"ok": True},
@@ -187,6 +192,72 @@ class ProductionIdentityTests(unittest.TestCase):
         row = MODULE.probe(portfolio(), responses.__getitem__, NOW, api)["projects"][0]
         self.assertIsNone(row["candidate_sha"])
         self.assertEqual(row["protected_blocker"], "UNKNOWN")
+        self.assertEqual(row["github_evidence_error"], "Candidate evidence unavailable")
+
+    def test_public_report_cannot_use_available_credentials(self) -> None:
+        configured = portfolio()
+        configured["projects"].append({**configured["projects"][0], "id": "restricted", "github_repo": "example/restricted"})
+        runtime = {"https://example.test/health": {"ok": True}, "https://example.test/version": {"commit": SHA_A}}
+        api = {
+            "https://api.github.com/repos/example/sample/deployments?per_page=20": [{
+                "id": 42, "sha": SHA_B, "environment": "production", "created_at": "2026-10-03T12:00:00Z",
+            }],
+            "https://api.github.com/repos/example/sample/deployments/42/statuses?per_page=20": [
+                {"state": "queued", "created_at": "2026-10-03T12:01:00Z"},
+            ],
+        }
+
+        def open_public(request, *, timeout):
+            self.assertIsNone(request.get_header("Authorization"))
+            self.assertTrue(request.full_url.startswith("https://api.github.com/repos/"))
+            if "/restricted/" in request.full_url:
+                raise urllib.error.HTTPError(request.full_url, 404, "restricted-fixture-detail", None, None)
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.read.return_value = json.dumps(api[request.full_url]).encode()
+            return response
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "portfolio.json"
+            output = root / "evidence.json"
+            summary = root / "summary.md"
+            config.write_text(json.dumps(configured), encoding="utf-8")
+            with (
+                patch.dict(MODULE.os.environ, {"GH_TOKEN": "synthetic", "GITHUB_STEP_SUMMARY": str(summary)}),
+                patch.object(MODULE, "fetch_json", side_effect=runtime.__getitem__),
+                patch.object(MODULE.urllib.request, "urlopen", side_effect=open_public),
+                patch.object(MODULE, "fetch_github") as authenticated,
+                redirect_stdout(io.StringIO()) as stdout,
+            ):
+                status = MODULE.main([
+                    "--portfolio", str(config), "--public-github", "--github-summary", "--json-out", str(output),
+                ])
+            self.assertEqual(status, 0)
+            authenticated.assert_not_called()
+            raw_json, markdown = output.read_text(encoding="utf-8"), summary.read_text(encoding="utf-8")
+        report = json.loads(raw_json)
+        public, restricted = report["projects"]
+        self.assertEqual(report["github_evidence_scope"], "public")
+        self.assertEqual(public["candidate_sha"], SHA_B)
+        self.assertIsNone(restricted["candidate_sha"])
+        self.assertEqual(restricted["protected_blocker"], "UNKNOWN")
+        self.assertEqual(restricted["github_evidence_error"], "Candidate evidence unavailable")
+        self.assertIn("restricted: Candidate evidence unavailable", markdown)
+        self.assertIn("anonymous public API", markdown)
+        self.assertEqual(markdown, stdout.getvalue())
+        self.assertNotIn("restricted-fixture-detail", raw_json + markdown)
+        self.assertNotIn("api.github.com/repos/example/restricted", raw_json + markdown)
+
+    def test_public_weekly_workflow_selects_credential_free_evidence(self) -> None:
+        path = ROOT / ".github/workflows/weekly-governance-report.yml"
+        workflow = MODULE.yaml.safe_load(path.read_text(encoding="utf-8"))
+        step = next(
+            step for step in workflow["jobs"]["freshness"]["steps"]
+            if "check-production-identity.py" in step.get("run", "")
+        )
+        self.assertIn("--public-github", step["run"].split())
+        self.assertFalse({"GH_TOKEN", "GITHUB_TOKEN"}.intersection(step.get("env", {})))
 
     def test_missing_or_short_version_is_unknown_even_with_healthy_endpoint(self) -> None:
         responses = {"https://example.test/health": {"ok": True},
