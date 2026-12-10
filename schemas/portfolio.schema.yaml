@@ -27,7 +27,7 @@ project_fields:
   data_sensitivity: {type: string, required: true, enum: [high, medium, low]}
   stack: {type: list<string>, required: true}
   deploy_target: {type: string, required: true}
-  production: {type: object, required: false, fields: [version_url, health_url]}
+  production: {type: object, required: false, fields: [version_url, health_url, health_format], note: "Health defaults to JSON. ok-text also accepts HTTP 200 with a literal OK body."}
   latest_activity: {type: date (YYYY-MM-DD), required: true}
   last_verified_at: {type: datetime, required: true, note: "freshness anchor for current state"}
   source_commit: {type: string, required: true, note: "exact local or deployed source identity"}

@@ -2,7 +2,7 @@
 # Updated by: /portfolio-maintain bootstrap|triage|status. Hand edits are fine
 # but must stay valid against the schema.
 schema_version: 1
-updated_at: "2026-11-17T15:10:00+08:00"
+updated_at: "2026-12-06T18:15:00+08:00"
 freshness:
   p0_evidence_ttl_hours: 24
   inventory_ttl_days: 7
@@ -26,19 +26,19 @@ projects:
     technical_risk: high
     ux_risk: medium
     data_sensitivity: high # billing, attendance, PII of minors
-    stack: [php, laravel]
+    stack: [php, laravel, vue, shadcn-vue, line]
     deploy_target: raspberry_pi (self-hosted), deploy_authority=.github/workflows/deploy.yml
     production:
       version_url: https://daan.lifenet.com.tw/version.json
       health_url: https://daan.lifenet.com.tw/api/v1/health
-    latest_activity: "2026-11-17"
-    last_verified_at: "2026-11-17T15:10:00+08:00"
-    source_commit: "60e88f20b636a97c8fa098749f8663fb99e42b7f"
-    evidence_expires_at: "2026-11-18T15:10:00+08:00"
+    latest_activity: "2026-12-06"
+    last_verified_at: "2026-12-06T18:14:00+08:00"
+    source_commit: "0289923c994a7aa4ae75a0404d02046e2009083c"
+    evidence_expires_at: "2026-12-07T18:14:00+08:00"
     open_p0: 0
-    open_p1: 37
-    current_priority: "GOV-PATH-CONVERGE-20260904 — Agent writes only via agent-start + tasks/alltrue; inventory refreshed against live production identity."
-    next_action: "Keep using agent-start alltrue <task-id>; treat AllTrue_System / AllTrue_System-clean /home/jerry/alltrue as read-only forbidden checkouts."
+    open_p1: 30
+    current_priority: "Cloud-first sessions (fresh clone from origin/main) or plain git worktree under tasks/alltrue/<task>; agent-start and Exo retired (Founder 2026-10-14)."
+    next_action: "Close out in-app feedback, land queued PRs, and treat legacy checkouts (AllTrue_System, AllTrue_System-clean, /home/jerry/alltrue) as forbidden."
     evidence_links:
       - https://daan.lifenet.com.tw/version.json
       - https://daan.lifenet.com.tw/api/v1/health
@@ -60,19 +60,19 @@ projects:
     technical_risk: medium
     ux_risk: medium
     data_sensitivity: medium # bookings, contact info, no stored card data
-    stack: [typescript, nextjs, supabase]
+    stack: [typescript, nextjs, supabase, line]
     deploy_target: vercel_supabase, deploy_authority=vercel_git_integration
     production:
       version_url: https://sunrise-cafe-six.vercel.app/api/version
       health_url: https://sunrise-cafe-six.vercel.app/api/booking-health
-    latest_activity: "2026-11-08"
-    last_verified_at: "2026-11-17T15:10:00+08:00"
-    source_commit: "c8b9ba0d10d6590511dbaa2d752df8207bc13041"
-    evidence_expires_at: "2026-11-18T15:10:00+08:00"
+    latest_activity: "2026-12-06"
+    last_verified_at: "2026-12-06T18:14:00+08:00"
+    source_commit: "83878710f55ef620f05676b1586fc89e5c0b4e7c"
+    evidence_expires_at: "2026-12-07T18:14:00+08:00"
     open_p0: 0
-    open_p1: 3
-    current_priority: "GOV-SUNRISE-RULESET-20260904 — required checks now enforced on portfolio-governance-main; rate_limit still degraded_per_isolate."
-    next_action: "Use agent-start sunrise <task-id> for writes; track durable rate-limit as a product hardening item (not a Founder merge gate)."
+    open_p1: 4
+    current_priority: "Cloud-first sessions or plain git worktree under tasks/sunrise/<task>; rate_limit remains degraded_per_isolate."
+    next_action: "Track durable rate-limit and F1 migration packages (#441/#631); treat /home/jerry/workspace/sunrise-cafe as a forbidden checkout."
     evidence_links:
       - https://sunrise-cafe-six.vercel.app/api/version
       - https://sunrise-cafe-six.vercel.app/api/booking-health
@@ -84,10 +84,10 @@ projects:
     local_path: /home/jerry/workspace/repos/bookkeeping.git
     github_repo: jerry200176-png/bookkeeping
     tier: 2
-    lifecycle: incubating
+    lifecycle: active
     product_type: self-hosted ledger for cafe stores + school branches (Firefly III), one tag per tax ID; legacy-Excel data governance
     target_users: founder, accountant
-    production_status: staged
+    production_status: live
     business_criticality: medium
     technical_risk: low
     ux_risk: low
@@ -97,14 +97,15 @@ projects:
     production:
       version_url: https://ledger.lifenet.com.tw/version.json
       health_url: https://ledger.lifenet.com.tw/health
-    latest_activity: "2026-11-17"
-    last_verified_at: "2026-11-17T15:05:00+08:00"
-    source_commit: "6dda219af8d9a0d4c3befaa4ee6770cc205664e9"
-    evidence_expires_at: "2026-11-18T15:05:00+08:00"
+      health_format: ok-text
+    latest_activity: "2026-12-06"
+    last_verified_at: "2026-12-06T18:14:00+08:00"
+    source_commit: "809034b1568d4ac994c790e827e1e939448cc30b"
+    evidence_expires_at: "2026-12-07T18:14:00+08:00"
     open_p0: 0
     open_p1: 0
-    current_priority: "ONBOARD-BOOKKEEPING-20261117 — Founder 11-17: make the ledger a company operation with full engineering (backup, restore drill, monitoring, CI, runbook)."
-    next_action: "Founder: Cloudflare login on the account where lifenet.com.tw is Active (fixed URL), Google Drive login + age key custody (offsite backup); then lifecycle -> active."
+    current_priority: "Live at https://ledger.lifenet.com.tw (Firefly III 6.7.12, encrypted offsite backup + restore drill verified 2026-12-06)."
+    next_action: "Complete remaining closeout tasks in bookkeeping #89 (retire old temp tunnel, host OOM tuning with sysadmin, mobile UI check)."
     evidence_links:
       - https://github.com/jerry200176-png/bookkeeping/blob/main/docs/CHARTER.md
       - https://github.com/jerry200176-png/bookkeeping/blob/main/docs/RUNBOOK.md
@@ -122,7 +123,7 @@ meta:
     name: Agent session launcher
     local_path: /home/jerry/workspace/agent-control
     github_repo: null
-    note: canonical session kernel (source under portfolio-ops/agent-control; installed runtime at workspace/agent-control)
+    note: retired local session launcher (historical reference; cloud sessions and plain git worktrees replaced agent-start)
   - id: engineering-intelligence
     name: Engineering Intelligence
     local_path: /home/jerry/workspace/engineering-intelligence
@@ -165,14 +166,14 @@ governance_baseline:
     - ISSUE_PR_TEMPLATES
     - CI_DEPENDABOT
   lifecycle_policy: risk-based-agent-operator
-  integration_policy: agent-start-task-worktree-only
+  integration_policy: cloud-session-or-plain-git-worktree
   projects:
     - id: alltrue
       governance_score: 8
-      note: canonical write path is tasks/alltrue via agent-start; legacy checkouts forbidden
+      note: cloud sessions (fresh clone) or plain git worktree under tasks/alltrue; legacy checkouts forbidden; agent-start and Exo retired
     - id: sunrise
       governance_score: 8
-      note: ruleset now enforces Lint & Build, Playwright smoke, Agent Session Provenance
+      note: cloud sessions or plain git worktree under tasks/sunrise; ruleset enforces Lint & Build and smoke checks
     - id: portfolio-ops
       governance_score: 7
-      note: control plane; agent-control canonical; Exo experiment-only
+      note: control plane; governance/RULEBOOK.md authoritative; agent-start and Exo retired
