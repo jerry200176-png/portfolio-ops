@@ -11,6 +11,7 @@ import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -22,10 +23,14 @@ REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 PENDING_STATES = frozenset({"waiting", "pending", "queued", "in_progress"})
 
 
-def fetch_json(url: str, timeout: float = 8.0) -> dict:
+def fetch_json(url: str, timeout: float = 8.0, *, allow_plain_health: bool = False) -> dict:
     request = urllib.request.Request(url, headers={"User-Agent": "portfolio-ops-identity-probe"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+        body = response.read().decode("utf-8")
+        # Firefly's health endpoint returns HTTP 200 and the literal body OK.
+        if allow_plain_health and response.status == 200 and body.strip() == "OK":
+            return {"status": "ok"}
+    payload = json.loads(body)
     if not isinstance(payload, dict):
         raise ValueError("response is not a JSON object")
     return payload
@@ -39,6 +44,19 @@ def fetch_github(path: str) -> dict | list:
     if completed.returncode:
         raise RuntimeError("GitHub evidence unavailable")
     return json.loads(completed.stdout)
+
+
+def fetch_public_github(path: str) -> dict | list:
+    """Read GitHub evidence with no credentials, even when a token is available."""
+    request = urllib.request.Request(f"https://api.github.com/{path}", headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "portfolio-ops-identity-probe",
+    })
+    with urllib.request.urlopen(request, timeout=8) as response:
+        payload = json.load(response)
+    if not isinstance(payload, (dict, list)):
+        raise ValueError("GitHub evidence response has an unexpected shape")
+    return payload
 
 
 def age_hours(value: str, now: datetime) -> int | None:
@@ -60,6 +78,7 @@ def pending_deployment(repo: str, serving_sha: str | None, now: datetime,
         "protected_blocker": "UNKNOWN",
         "candidate_evidence": None,
         "blocker_evidence": None,
+        "github_evidence_error": None,
     }
     if not REPO.fullmatch(repo):
         return result
@@ -112,12 +131,15 @@ def pending_deployment(repo: str, serving_sha: str | None, now: datetime,
                     result["blocker_evidence"] = f"https://github.com/{repo}/actions/runs/{run_id}"
                     return result
     except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError, TypeError, KeyError):
+        scope = "Approval" if result["candidate_sha"] else "Candidate"
+        result["github_evidence_error"] = f"{scope} evidence unavailable"
         return result
     return result
 
 
 def probe(portfolio: dict, fetch: Callable[[str], dict], now: datetime,
-          github_fetch: Callable[[str], dict | list] | None = None) -> dict:
+          github_fetch: Callable[[str], dict | list] | None = None, *,
+          health_fetch: Callable[[str], dict] | None = None) -> dict:
     """Classify only what the configured read-only endpoints actually prove.
 
     RUNTIME_VERIFIED means a full source SHA was observed and the health endpoint was
@@ -149,7 +171,8 @@ def probe(portfolio: dict, fetch: Callable[[str], dict], now: datetime,
         version_url = prod.get("version_url")
         if health_url:
             try:
-                health = fetch(health_url)
+                read_health = health_fetch if prod.get("health_format") == "ok-text" else None
+                health = (read_health or fetch)(health_url)
                 row["health_details"] = {
                     key: health[key]
                     for key in ("rate_limit_mode", "rate_limit_grade")
@@ -204,10 +227,14 @@ def render_markdown(report: dict) -> str:
         "## Production identity (read-only observation)",
         f"Generated: `{report['generated_at']}`",
         "RUNTIME_VERIFIED = full runtime SHA plus healthy endpoint; RUNTIME_DEGRADED / RUNTIME_UNHEALTHY = full SHA with corresponding health state; DEPLOYED = SHA observed but health unknown; UNKNOWN = no full runtime SHA. Product acceptance remains UNKNOWN; MERGED is not inferred from runtime endpoints.",
+    ]
+    if report.get("github_evidence_scope") == "public":
+        rows.append("Candidate and approval evidence uses GitHub's anonymous public API. Unavailable evidence remains UNKNOWN.")
+    rows.extend([
         "",
         "| Product | Runtime state / SHA | Health details | Artifact digest | Inventory age / match | Pending candidate / age | Protected blocker | Product acceptance |",
         "|---|---|---|---|---|---|---|---|",
-    ]
+    ])
     evidence = []
     for row in report["projects"]:
         match = "UNKNOWN" if row["inventory_match"] is None else ("YES" if row["inventory_match"] else "NO")
@@ -226,6 +253,8 @@ def render_markdown(report: dict) -> str:
             evidence.append(f"- {row['id']} candidate: {row['candidate_evidence']}")
         if row["blocker_evidence"]:
             evidence.append(f"- {row['id']} blocker: {row['blocker_evidence']}")
+        if row.get("github_evidence_error"):
+            evidence.append(f"- {row['id']}: {row['github_evidence_error']}")
     if evidence:
         rows.extend(["", "Evidence:", *evidence])
     return "\n".join(rows) + "\n"
@@ -236,10 +265,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fail-on-unhealthy", action="store_true")
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--github-summary", action="store_true")
+    parser.add_argument("--public-github", action="store_true", help="read GitHub candidate evidence without credentials")
     parser.add_argument("--portfolio", type=Path, default=ROOT / "portfolio.yaml")
     args = parser.parse_args(argv)
     portfolio = yaml.safe_load(args.portfolio.read_text(encoding="utf-8"))
-    report = probe(portfolio, fetch_json, datetime.now(timezone.utc), fetch_github)
+    report = probe(
+        portfolio, fetch_json, datetime.now(timezone.utc),
+        fetch_public_github if args.public_github else fetch_github,
+        health_fetch=partial(fetch_json, allow_plain_health=True),
+    )
+    if args.public_github:
+        report["github_evidence_scope"] = "public"
     markdown = render_markdown(report)
     print(markdown, end="")
     if args.json_out:

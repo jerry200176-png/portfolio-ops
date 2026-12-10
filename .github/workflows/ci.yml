@@ -31,9 +31,12 @@ jobs:
       - name: Discover repository inventory
         run: bash scripts/workspace-inventory.sh "$RUNNER_TEMP/workspace-inventory.tsv" "$GITHUB_WORKSPACE"
       - name: Check shell syntax
-        run: bash -n scripts/*.sh
-      - name: Check agent-control shell syntax
-        run: bash -n agent-control/bin/agent-start agent-control/bin/portfolio-agent-start agent-control/bootstrap/*.sh scripts/install-agent-control.sh
+        shell: bash
+        run: |
+          for script in scripts/*.sh agent-control/bin/agent-start \
+            agent-control/bin/portfolio-agent-start agent-control/bootstrap/*.sh; do
+            bash -n "$script"
+          done
       - name: Check whitespace
         run: git diff --check
 

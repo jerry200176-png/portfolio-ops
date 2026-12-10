@@ -52,13 +52,15 @@ which granted broader autonomy; that grant was revoked 2026-07-25 — see
 
 ## Canonical locations
 
+Default workflow (Founder 2026-10-14): cloud sessions clone fresh from `origin/main` and never assume local paths exist. On the local workstation, create a plain `git worktree` under `~/workspace/tasks/<project>/<task>` cut from `~/workspace/repos/<repo>.git` and remove it after merge. `agent-start`, `portfolio-agent-start`, and Exo are retired.
+
 | Purpose | Path |
 |---|---|
-| Portfolio control plane (this repo) | `~/workspace/portfolio-ops/` |
-| Safe agent session launcher | `~/workspace/agent-control/` |
-| AllTrue canonical checkout | `~/workspace/AllTrue_System-clean/` |
-| Sunrise canonical checkout | `~/workspace/sunrise-cafe/` |
-| Legacy AllTrue checkout | `/home/jerry/alltrue` — never edit |
+| Portfolio control plane bare repo | `~/workspace/repos/portfolio-ops.git` (legacy local clone `~/workspace/portfolio-ops/`) |
+| AllTrue bare repo | `~/workspace/repos/AllTrue_System.git` (`~/workspace/AllTrue_System`, `~/workspace/AllTrue_System-clean`, `/home/jerry/alltrue` — **forbidden**, never edit) |
+| Sunrise bare repo | `~/workspace/repos/sunrise-cafe.git` (`~/workspace/sunrise-cafe/` — **forbidden**, never edit) |
+| Bookkeeping bare repo | `~/workspace/repos/bookkeeping.git` |
+| Retired local gateway (historical) | `~/workspace/agent-control/` (retired; do not use `agent-start` / `portfolio-agent-start`) |
 
 ## Start here
 
@@ -114,9 +116,7 @@ silently.
 
 Audit outputs: [`docs/github-governance/`](docs/github-governance/README.md) (2026-07 Operator audit).
 
-The gateway source is versioned under [`agent-control/`](agent-control/). Use
-`scripts/install-agent-control.sh --apply` to update the local runtime with
-backup-preserving behavior.
+`agent-control/` and `docs/workspace-entrypoints/` are kept for historical reference only; `agent-start` / `portfolio-agent-start` are retired (Founder 2026-10-14).
 
 Company context and contract checks:
 
@@ -125,13 +125,4 @@ python scripts/validate-company-agent-contract.py
 python scripts/company-context.py --check
 ```
 
-Recommended gateway for a company session:
-
-```bash
-~/workspace/agent-control/bin/portfolio-agent-start --company <task-id> --claude
-```
-
-It creates an isolated Portfolio Ops task worktree, runs preflight, and writes
-a session provenance manifest. Versioned workspace entrypoint sources are in
-`docs/workspace-entrypoints/`; install them with
-`scripts/install-workspace-entrypoints.sh --apply` when needed.
+For local workstation tasks, cut an isolated `git worktree` from `~/workspace/repos/portfolio-ops.git` under `~/workspace/tasks/portfolio-ops/<task-id>` and remove it after merge.
