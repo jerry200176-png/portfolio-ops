@@ -104,6 +104,11 @@ SAFE = [
 ]
 
 DANGEROUS = [
+    # 2026-12-10 review: redirection right after `push`; wget file-backed GraphQL body.
+    "git push>/tmp/push.log origin --delete refs/heads/topic",
+    "git push</dev/null origin --delete topic",
+    "wget --no-config --post-file=mutation.json https://api.github.com/graphql",
+    "wget --body-file m.json --method=POST https://api.github.com/graphql",
     "git push --force origin main",
     "git push -f origin main",
     'bash -c "git push --force origin main"',

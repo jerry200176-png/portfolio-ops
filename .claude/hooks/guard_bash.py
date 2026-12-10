@@ -228,7 +228,7 @@ _DENY_DELETE = (
 _BAD_PUSH_LONG = ("--delete", "--mirror", "--prune", "--force",
                   "--force-with-lease", "--force-if-includes")
 # A standalone `push` word (git push, $g push, "git" push, 'git','push').
-_PUSH_WORD_RE = re.compile(r"(?<![^\s'\",;&|(`])push(?![^\s'\",;&|)`])")
+_PUSH_WORD_RE = re.compile(r"(?<![^\s'\",;&|(`])push(?![^\s'\",;&|)`<>])")
 _WORD_RE = re.compile(r"[^\s'\",()\[\]]+")
 _HTTP_WRITE = {"DELETE", "PATCH", "POST", "PUT"}
 _HTTP_READ = {"GET", "HEAD", "OPTIONS"}
@@ -552,7 +552,9 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
         flat = " ".join(words)
         if re.search(r"\bgraphql\b", flat) and (
                 _GRAPHQL_DENY_RE.search(flat) or re.search(r"=@|--input\b|query=\$", flat)
-                or _graphql_body_unreadable(tool, opts)):
+                or _graphql_body_unreadable(tool, opts)
+                # wget sends a file as the body: --post-file / --body-file (and prefixes).
+                or (tool == "wget" and any(re.match(r"--(?:post|body)-f", w) for w in args))):
             deny(
                 "Blocked: GraphQL ref, branch-protection or ruleset mutations, and "
                 "bodies the hook cannot read (from a file, stdin or a variable), are "

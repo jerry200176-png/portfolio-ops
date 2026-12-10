@@ -207,6 +207,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         tip, reason, node_id = verify(args.repo, args.branch)
         if not args.dry_run:
+            # Printed first: if the call after the delete fails, the restore line is already out.
+            print(f"verified: repo={args.repo} branch={args.branch} tip={tip}; restore: gh api -X POST "
+                  f"repos/{args.repo}/git/refs -f ref=refs/heads/{args.branch} -f sha={tip}", flush=True)
             compare_and_delete(args.repo, args.branch, tip, node_id)
     except Refused as exc:
         print(f"refused: repo={args.repo} branch={args.branch}: {exc}", file=sys.stderr)
