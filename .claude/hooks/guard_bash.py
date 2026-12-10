@@ -553,8 +553,8 @@ def check_ref_deletion(cmd: str, api_cmd: str, raw_cmd: str = None) -> None:
         if re.search(r"\bgraphql\b", flat) and (
                 _GRAPHQL_DENY_RE.search(flat) or re.search(r"=@|--input\b|query=\$", flat)
                 or _graphql_body_unreadable(tool, opts)
-                # wget sends a file as the body: --post-file / --body-file (and prefixes).
-                or (tool == "wget" and any(re.match(r"--(?:post|body)-f", w) for w in args))):
+                # wget can take its body from a file, a wgetrc or -e; no wget call to GraphQL is needed.
+                or tool == "wget"):
             deny(
                 "Blocked: GraphQL ref, branch-protection or ruleset mutations, and "
                 "bodies the hook cannot read (from a file, stdin or a variable), are "
