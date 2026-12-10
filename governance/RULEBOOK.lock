@@ -1,5 +1,5 @@
 # Rulebook pin for scripts/check-rulebook.py. Products pin a 40-hex SHA via --update <sha>.
 source_repo=jerry200176-png/portfolio-ops
 source_ref=self
-sha256=c7f424f1e79049df6eeaf3693cf84b74950e38cb18e53f92075812231df622c4
+sha256=e626db35be2af4b814283d1f4d0edead90238978f7ac41eefc452de9fa47d301
 scan_include=docs/*.md
