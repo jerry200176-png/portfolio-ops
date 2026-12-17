@@ -282,7 +282,7 @@ def write_snapshot(text: str, report: dict, now: datetime, ttl_hours: int = 24) 
     values = {"last_verified_at": stamp, "evidence_expires_at": (now + timedelta(hours=ttl_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     in_projects, current, out = False, None, []
     for line in text.splitlines(keepends=True):
-        if line[:1] not in (" ", "\n", "#"):
+        if line[:1] not in (" ", "\n", "\r", "#"):
             in_projects, current = line.startswith("projects:"), None  # same ids also appear under meta:
         entry = re.match(r"  - id: (\S+)", line)
         if entry:

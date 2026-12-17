@@ -81,6 +81,30 @@ class ProductionIdentityTests(unittest.TestCase):
             raise RuntimeError("404")
         self.assertFalse(MODULE.merged_on_main("o/r", SHA_A, unavailable))
 
+    def test_write_snapshot_flag_leaves_unmerged_runtime_sha_stale(self) -> None:
+        def unreachable(_: str, **__: object) -> dict:
+            raise urllib.error.URLError("offline")
+        report = MODULE.probe(portfolio(), unreachable, NOW, lambda _: [])
+        report["projects"][0].update({"id": "sample", "serving_sha": SHA_B, "delivery_state": "RUNTIME_VERIFIED"})
+        text = (
+            'updated_at: "2026-10-01T00:00:00Z"\r\n'
+            "projects:\r\n"
+            "  - id: sample\r\n"
+            "    github_repo: example/sample\r\n"
+            "\r\n"
+            '    last_verified_at: "2026-10-01T00:00:00Z"\r\n'
+            f'    source_commit: "{SHA_A}"\r\n'
+        )
+        for status, changed in (("diverged", False), ("ahead", True)):
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / "portfolio.yaml"
+                path.write_bytes(text.encode())
+                with patch.object(MODULE, "probe", side_effect=lambda *a, **k: json.loads(json.dumps(report))), \
+                        patch.object(MODULE, "fetch_github", return_value={"status": status}), \
+                        redirect_stdout(io.StringIO()):
+                    MODULE.main(["--write-snapshot", "--portfolio", str(path)])
+                self.assertEqual(SHA_B in path.read_text(), changed, status)
+
     def test_staged_project_is_not_probed(self) -> None:
         staged = portfolio()
         staged["projects"][0]["production_status"] = "staged"
