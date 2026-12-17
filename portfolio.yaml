@@ -2,7 +2,7 @@
 # Updated by: /portfolio-maintain bootstrap|triage|status. Hand edits are fine
 # but must stay valid against the schema.
 schema_version: 1
-updated_at: "2026-12-17T07:05:54Z"
+updated_at: "2026-12-06T18:15:00+08:00"
 freshness:
   p0_evidence_ttl_hours: 24
   inventory_ttl_days: 7
@@ -32,9 +32,9 @@ projects:
       version_url: https://daan.lifenet.com.tw/version.json
       health_url: https://daan.lifenet.com.tw/api/v1/health
     latest_activity: "2026-12-06"
-    last_verified_at: "2026-12-17T07:05:54Z"
-    source_commit: "6b7f0dfad809bca4f34c638f0bc7967ca8f03270"
-    evidence_expires_at: "2026-12-18T07:05:54Z"
+    last_verified_at: "2026-12-06T18:14:00+08:00"
+    source_commit: "0289923c994a7aa4ae75a0404d02046e2009083c"
+    evidence_expires_at: "2026-12-07T18:14:00+08:00"
     open_p0: 0
     open_p1: 30
     current_priority: "Cloud-first sessions (fresh clone from origin/main) or plain git worktree under tasks/alltrue/<task>; agent-start and Exo retired (Founder 2026-10-14)."
@@ -66,9 +66,9 @@ projects:
       version_url: https://sunrise-cafe-six.vercel.app/api/version
       health_url: https://sunrise-cafe-six.vercel.app/api/booking-health
     latest_activity: "2026-12-06"
-    last_verified_at: "2026-12-17T07:05:54Z"
-    source_commit: "27e8600856d065382639ffaecfcf0b3af13de09f"
-    evidence_expires_at: "2026-12-18T07:05:54Z"
+    last_verified_at: "2026-12-06T18:14:00+08:00"
+    source_commit: "83878710f55ef620f05676b1586fc89e5c0b4e7c"
+    evidence_expires_at: "2026-12-07T18:14:00+08:00"
     open_p0: 0
     open_p1: 4
     current_priority: "Cloud-first sessions or plain git worktree under tasks/sunrise/<task>; rate_limit remains degraded_per_isolate."
@@ -99,9 +99,9 @@ projects:
       health_url: https://ledger.lifenet.com.tw/health
       health_format: ok-text
     latest_activity: "2026-12-06"
-    last_verified_at: "2026-12-17T07:05:54Z"
-    source_commit: "b1df7c8e9fdf3b2e597427a91cb51889a69c2129"
-    evidence_expires_at: "2026-12-18T07:05:54Z"
+    last_verified_at: "2026-12-06T18:14:00+08:00"
+    source_commit: "809034b1568d4ac994c790e827e1e939448cc30b"
+    evidence_expires_at: "2026-12-07T18:14:00+08:00"
     open_p0: 0
     open_p1: 0
     current_priority: "Live at https://ledger.lifenet.com.tw (Firefly III 6.7.12, encrypted offsite backup + restore drill verified 2026-12-06)."

@@ -72,6 +72,15 @@ class ProductionIdentityTests(unittest.TestCase):
         self.assertEqual(MODULE.write_snapshot(text, nothing, NOW), text)
 
 
+    def test_merged_on_main_fails_closed(self) -> None:
+        self.assertTrue(MODULE.merged_on_main("o/r", SHA_A, lambda _: {"status": "ahead"}))
+        self.assertTrue(MODULE.merged_on_main("o/r", SHA_A, lambda _: {"status": "identical"}))
+        self.assertFalse(MODULE.merged_on_main("o/r", SHA_A, lambda _: {"status": "diverged"}))
+
+        def unavailable(_: str) -> dict:
+            raise RuntimeError("404")
+        self.assertFalse(MODULE.merged_on_main("o/r", SHA_A, unavailable))
+
     def test_staged_project_is_not_probed(self) -> None:
         staged = portfolio()
         staged["projects"][0]["production_status"] = "staged"

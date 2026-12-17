@@ -260,6 +260,15 @@ def render_markdown(report: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
+def merged_on_main(repo: str, sha: str, github_fetch: Callable[[str], dict | list]) -> bool:
+    """True only when GitHub confirms the commit is on main. Unreadable (private repo, API error) is False."""
+    try:
+        compared = github_fetch(f"repos/{repo}/compare/{sha}...main")
+    except Exception:  # noqa: BLE001 - any unavailable evidence must fail closed
+        return False
+    return isinstance(compared, dict) and compared.get("status") in ("ahead", "identical")
+
+
 def write_snapshot(text: str, report: dict, now: datetime, ttl_hours: int = 24) -> str:
     """Rewrite only the live-observation fields of portfolio.yaml, for projects whose runtime SHA was observed now.
 
@@ -271,13 +280,13 @@ def write_snapshot(text: str, report: dict, now: datetime, ttl_hours: int = 24) 
         return text
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     values = {"last_verified_at": stamp, "evidence_expires_at": (now + timedelta(hours=ttl_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")}
-    current, out = None, []
+    in_projects, current, out = False, None, []
     for line in text.splitlines(keepends=True):
+        if line[:1] not in (" ", "\n", "#"):
+            in_projects, current = line.startswith("projects:"), None  # same ids also appear under meta:
         entry = re.match(r"  - id: (\S+)", line)
         if entry:
-            current = entry.group(1)
-        elif line[:1] not in (" ", "\n", "#"):
-            current = None  # left the list this entry belongs to
+            current = entry.group(1) if in_projects else None
         field = re.match(r"(    )(last_verified_at|source_commit|evidence_expires_at): ", line)
         if field and current in observed:
             value = observed[current] if field.group(2) == "source_commit" else values[field.group(2)]
@@ -302,6 +311,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.write_snapshot:
         now = datetime.now(timezone.utc)
         observed = probe(portfolio, fetch_json, now, lambda _: [], health_fetch=partial(fetch_json, allow_plain_health=True))
+        repos = {str(p.get("id")): str(p.get("github_repo") or "") for p in portfolio.get("projects", [])}
+        github = fetch_public_github if args.public_github else fetch_github
+        # Only a runtime SHA that is merged on main may become the recorded one; anything else stays stale and fails.
+        observed["projects"] = [row for row in observed["projects"]
+                                if row["serving_sha"] and merged_on_main(repos.get(row["id"], ""), row["serving_sha"], github)]
         ttl = int((portfolio.get("freshness") or {}).get("status_ttl_hours", 24))
         args.portfolio.write_text(write_snapshot(args.portfolio.read_text(encoding="utf-8"), observed, now, ttl), encoding="utf-8")
         portfolio = yaml.safe_load(args.portfolio.read_text(encoding="utf-8"))
