@@ -44,6 +44,34 @@ def portfolio(expected: str = SHA_A) -> dict:
 
 
 class ProductionIdentityTests(unittest.TestCase):
+    def test_write_snapshot_updates_only_observed_projects(self) -> None:
+        text = (
+            'updated_at: "2026-10-01T00:00:00Z"\n'
+            "projects:\n"
+            "  - id: seen\n"
+            '    last_verified_at: "2026-10-01T00:00:00Z" \n'
+            f'    source_commit: "{SHA_A}"\n'
+            '    evidence_expires_at: "2026-10-02T00:00:00Z"\n'
+            "  - id: unseen\n"
+            f'    source_commit: "{SHA_A}"\n'
+            "meta:\n"
+            "  - id: seen\n"
+            f'    source_commit: "{SHA_A}"\n'
+        )
+        report = {"projects": [
+            {"id": "seen", "serving_sha": SHA_B, "delivery_state": "RUNTIME_DEGRADED"},
+            {"id": "unseen", "serving_sha": None, "delivery_state": "UNKNOWN"},
+        ]}
+        out = MODULE.write_snapshot(text, report, NOW)
+        self.assertEqual(out.count(SHA_B), 1)
+        self.assertEqual(out.count(SHA_A), 2)  # the unobserved project and the meta entry keep theirs
+        self.assertIn('updated_at: "2026-10-04T00:00:00Z"', out)
+        self.assertIn('    last_verified_at: "2026-10-04T00:00:00Z"', out)
+        self.assertIn('    evidence_expires_at: "2026-10-05T00:00:00Z"', out)
+        nothing = {"projects": [{"id": "seen", "serving_sha": None, "delivery_state": "UNKNOWN"}]}
+        self.assertEqual(MODULE.write_snapshot(text, nothing, NOW), text)
+
+
     def test_staged_project_is_not_probed(self) -> None:
         staged = portfolio()
         staged["projects"][0]["production_status"] = "staged"

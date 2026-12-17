@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from typing import Callable
@@ -260,6 +260,34 @@ def render_markdown(report: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
+def write_snapshot(text: str, report: dict, now: datetime, ttl_hours: int = 24) -> str:
+    """Rewrite only the live-observation fields of portfolio.yaml, for projects whose runtime SHA was observed now.
+
+    A project that could not be observed keeps its old (stale) fields, so it still fails the freshness gate.
+    """
+    observed = {row["id"]: row["serving_sha"] for row in report["projects"]
+                if row["serving_sha"] and str(row["delivery_state"]).startswith("RUNTIME_")}
+    if not observed:
+        return text
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    values = {"last_verified_at": stamp, "evidence_expires_at": (now + timedelta(hours=ttl_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    current, out = None, []
+    for line in text.splitlines(keepends=True):
+        entry = re.match(r"  - id: (\S+)", line)
+        if entry:
+            current = entry.group(1)
+        elif line[:1] not in (" ", "\n", "#"):
+            current = None  # left the list this entry belongs to
+        field = re.match(r"(    )(last_verified_at|source_commit|evidence_expires_at): ", line)
+        if field and current in observed:
+            value = observed[current] if field.group(2) == "source_commit" else values[field.group(2)]
+            line = f'{field.group(1)}{field.group(2)}: "{value}"\n'
+        elif line.startswith("updated_at: "):
+            line = f'updated_at: "{stamp}"\n'
+        out.append(line)
+    return "".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fail-on-unhealthy", action="store_true")
@@ -267,8 +295,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--github-summary", action="store_true")
     parser.add_argument("--public-github", action="store_true", help="read GitHub candidate evidence without credentials")
     parser.add_argument("--portfolio", type=Path, default=ROOT / "portfolio.yaml")
+    parser.add_argument("--write-snapshot", action="store_true",
+                        help="first record the runtime SHA observed now in --portfolio (scheduled refresh only)")
     args = parser.parse_args(argv)
     portfolio = yaml.safe_load(args.portfolio.read_text(encoding="utf-8"))
+    if args.write_snapshot:
+        now = datetime.now(timezone.utc)
+        observed = probe(portfolio, fetch_json, now, lambda _: [], health_fetch=partial(fetch_json, allow_plain_health=True))
+        ttl = int((portfolio.get("freshness") or {}).get("status_ttl_hours", 24))
+        args.portfolio.write_text(write_snapshot(args.portfolio.read_text(encoding="utf-8"), observed, now, ttl), encoding="utf-8")
+        portfolio = yaml.safe_load(args.portfolio.read_text(encoding="utf-8"))
     report = probe(
         portfolio, fetch_json, datetime.now(timezone.utc),
         fetch_public_github if args.public_github else fetch_github,

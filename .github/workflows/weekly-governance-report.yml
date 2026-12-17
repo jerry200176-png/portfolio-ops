@@ -18,13 +18,13 @@ jobs:
           python-version: "3.12"
       - name: Install validation dependency
         run: python -m pip install --disable-pip-version-check --no-warn-script-location pyyaml==6.0.2
+      - name: Record the live production identity in the snapshot (this run's copy; main only takes PRs)
+        # The snapshot fields are a copy of what production serves. Refresh them from the live endpoints here, so this
+        # report goes red only for what a person must act on: an unreachable or unhealthy product, an overdue review.
+        run: python scripts/check-production-identity.py --write-snapshot --public-github --fail-on-unhealthy --github-summary --json-out "$RUNNER_TEMP/production-identity.json"
       - name: Generate freshness report
-        # Scheduled/manual monitor remains fail-closed on stale inventory/evidence.
-        run: python scripts/portfolio-freshness.py --fail-on-stale --github-summary --json-out "$RUNNER_TEMP/portfolio-freshness.json"
-      - name: Probe production identity
         if: always()
-        # This workflow publishes its summary and artifact from a public repository.
-        run: python scripts/check-production-identity.py --public-github --fail-on-unhealthy --github-summary --json-out "$RUNNER_TEMP/production-identity.json"
+        run: python scripts/portfolio-freshness.py --fail-on-stale --github-summary --json-out "$RUNNER_TEMP/portfolio-freshness.json"
       - name: Upload freshness evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
