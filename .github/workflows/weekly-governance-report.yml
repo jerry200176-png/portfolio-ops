@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install validation dependency
-        run: python -m pip install --disable-pip-version-check --no-warn-script-location pyyaml==6.0.2
+        run: python -m pip install --disable-pip-version-check --no-warn-script-location --require-hashes -r requirements-ci.txt
       - name: Record the live production identity in the snapshot (this run's copy; main only takes PRs)
         # The snapshot fields are a copy of what production serves. Refresh them from the live endpoints here, so this
         # report goes red only for what a person must act on: an unreachable or unhealthy product, an overdue review.
