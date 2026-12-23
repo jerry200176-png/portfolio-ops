@@ -1,0 +1,15 @@
+# PR-reviewed main-branch attestations for private repositories whose commits
+# cannot be checked via GitHub's anonymous public API.
+#
+# Security boundaries:
+# - Read-only during weekly refreshes; check-production-identity.py --write-snapshot
+#   never writes to this file.
+# - Never overrides an explicit live GitHub compare result (behind/diverged).
+# - Consulted only when live GitHub compare is unavailable, and only an exact
+#   (github_repo, full 40-hex commit) match authorizes refreshing portfolio.yaml.
+schema_version: 1
+verified_commits:
+  - github_repo: jerry200176-png/bookkeeping
+    commit: b1df7c8e9fdf3b2e597427a91cb51889a69c2129
+    verified_at: "2026-12-23T04:15:00Z"
+    evidence: "verified ancestor of origin/main in private repo (bookkeeping PR #129)"

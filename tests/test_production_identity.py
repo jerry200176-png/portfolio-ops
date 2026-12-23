@@ -80,6 +80,162 @@ class ProductionIdentityTests(unittest.TestCase):
         def unavailable(_: str) -> dict:
             raise RuntimeError("404")
         self.assertFalse(MODULE.merged_on_main("o/r", SHA_A, unavailable))
+        self.assertFalse(
+            MODULE.merged_on_main("o/r", SHA_A, unavailable, verified_commits={("o/r", SHA_B)})
+        )
+        self.assertFalse(
+            MODULE.merged_on_main("o/r", SHA_A, unavailable, verified_commits={("o/other", SHA_A)})
+        )
+        self.assertTrue(
+            MODULE.merged_on_main("O/R", SHA_A.upper(), unavailable, verified_commits={("o/r", SHA_A)})
+        )
+
+    def test_live_github_unmerged_cannot_be_overridden_by_verified_commits(self) -> None:
+        attested = frozenset({("o/r", SHA_A)})
+        for status in ("diverged", "behind"):
+            self.assertFalse(
+                MODULE.merged_on_main(
+                    "o/r", SHA_A, lambda _p, s=status: {"status": s}, verified_commits=attested
+                )
+            )
+
+    def test_load_verified_commits_fails_closed_on_malformed_entries(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(MODULE.load_verified_commits(root / "missing.yaml"), frozenset())
+            bad_yaml = root / "bad.yaml"
+            bad_yaml.write_text(":::[not yaml", encoding="utf-8")
+            self.assertEqual(MODULE.load_verified_commits(bad_yaml), frozenset())
+            mixed = root / "mixed.yaml"
+            mixed.write_text(
+                "schema_version: 1\n"
+                "verified_commits:\n"
+                "  - github_repo: example/private\n"
+                "    commit: shortsha\n"
+                "  - github_repo: bad repo\n"
+                f"    commit: {SHA_A}\n"
+                "  - github_repo: Example/Private\n"
+                f"    commit: {SHA_A.upper()}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                MODULE.load_verified_commits(mixed),
+                frozenset({("example/private", SHA_A)}),
+            )
+
+    def test_private_repo_snapshot_requires_matching_verified_commit_record(self) -> None:
+        """Even when portfolio.yaml source_commit == serving_sha == SHA_A, a private repo
+        must NOT refresh timestamps without an exact (github_repo, commit) attestation;
+        once attested, timestamps refresh and the attestation file stays untouched.
+        """
+        freshness_spec = importlib.util.spec_from_file_location(
+            "portfolio_freshness", ROOT / "scripts/portfolio-freshness.py"
+        )
+        freshness = importlib.util.module_from_spec(freshness_spec)
+        assert freshness_spec.loader is not None
+        freshness_spec.loader.exec_module(freshness)
+
+        base_portfolio = (
+            "schema_version: 1\n"
+            'updated_at: "2020-01-01T00:00:00Z"\n'
+            "freshness:\n"
+            "  p0_evidence_ttl_hours: 24\n"
+            "  inventory_ttl_days: 7\n"
+            "  status_ttl_hours: 24\n"
+            "projects:\n"
+            "  - id: bookkeeping\n"
+            "    github_repo: example/bookkeeping\n"
+            '    last_verified_at: "2020-01-01T00:00:00Z"\n'
+            f'    source_commit: "{SHA_A}"\n'
+            '    evidence_expires_at: "2020-01-02T00:00:00Z"\n'
+            "    open_p0: 0\n"
+            "    production:\n"
+            "      health_url: https://example.test/health\n"
+            "      version_url: https://example.test/version\n"
+        )
+        runtime = {
+            "https://example.test/health": {"status": "ok"},
+            "https://example.test/version": {"build_sha": SHA_A},
+        }
+
+        def private_404(path: str) -> dict:
+            raise urllib.error.HTTPError(
+                f"https://api.github.com/{path}", 404, "Not Found", None, None
+            )
+
+        cases = [
+            ("missing_record", None, False),
+            (
+                "mismatched_sha",
+                f"schema_version: 1\nverified_commits:\n  - github_repo: example/bookkeeping\n    commit: {SHA_B}\n",
+                False,
+            ),
+            (
+                "mismatched_repo",
+                f"schema_version: 1\nverified_commits:\n  - github_repo: example/other\n    commit: {SHA_A}\n",
+                False,
+            ),
+            (
+                "matching_repo_and_sha",
+                f"schema_version: 1\nverified_commits:\n  - github_repo: example/bookkeeping\n    commit: {SHA_A}\n",
+                True,
+            ),
+        ]
+
+        for label, record_body, expect_refreshed in cases:
+            with self.subTest(case=label), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                portfolio_path = root / "portfolio.yaml"
+                portfolio_path.write_text(base_portfolio, encoding="utf-8")
+                record_path = root / "verified.yaml"
+                if record_body is not None:
+                    record_path.write_text(record_body, encoding="utf-8")
+
+                with (
+                    patch.object(MODULE, "fetch_json", side_effect=lambda url, **_: runtime[url]),
+                    patch.object(MODULE, "fetch_public_github", side_effect=private_404),
+                    redirect_stdout(io.StringIO()),
+                ):
+                    rc = MODULE.main([
+                        "--write-snapshot",
+                        "--public-github",
+                        "--portfolio",
+                        str(portfolio_path),
+                        "--verified-commits",
+                        str(record_path),
+                    ])
+                self.assertEqual(rc, 0)
+                updated_text = portfolio_path.read_text(encoding="utf-8")
+                if record_body is not None:
+                    # Refresh must never mutate the attestation record.
+                    self.assertEqual(record_path.read_text(encoding="utf-8"), record_body)
+
+                if expect_refreshed:
+                    self.assertNotIn('last_verified_at: "2020-01-01T00:00:00Z"', updated_text)
+                    self.assertNotIn('evidence_expires_at: "2020-01-02T00:00:00Z"', updated_text)
+                else:
+                    self.assertEqual(updated_text, base_portfolio)
+
+                with redirect_stdout(io.StringIO()):
+                    freshness_rc = freshness.main([
+                        "--portfolio",
+                        str(portfolio_path),
+                        "--catalog-dir",
+                        str(root / "empty-catalog"),
+                        "--fail-on-stale",
+                    ])
+                self.assertEqual(freshness_rc, 0 if expect_refreshed else 1)
+
+    def test_repo_verified_private_commits_file_is_valid(self) -> None:
+        path = MODULE.DEFAULT_VERIFIED_COMMITS
+        self.assertTrue(path.is_file(), f"missing {path}")
+        raw = MODULE.yaml.safe_load(path.read_text(encoding="utf-8"))
+        self.assertIsInstance(raw, dict)
+        entries = raw.get("verified_commits")
+        self.assertIsInstance(entries, list)
+        self.assertGreater(len(entries), 0)
+        loaded = MODULE.load_verified_commits(path)
+        self.assertEqual(len(loaded), len(entries))
 
     def test_write_snapshot_flag_leaves_unmerged_runtime_sha_stale(self) -> None:
         def unreachable(_: str, **__: object) -> dict:
