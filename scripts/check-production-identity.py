@@ -18,6 +18,7 @@ from typing import Callable
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_VERIFIED_COMMITS = ROOT / "state/verified-private-commits.yaml"
 SHA40 = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
 REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 PENDING_STATES = frozenset({"waiting", "pending", "queued", "in_progress"})
@@ -260,13 +261,73 @@ def render_markdown(report: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
-def merged_on_main(repo: str, sha: str, github_fetch: Callable[[str], dict | list]) -> bool:
-    """True only when GitHub confirms the commit is on main. Unreadable (private repo, API error) is False."""
+def load_verified_commits(path: Path | None) -> frozenset[tuple[str, str]]:
+    """Load PR-reviewed (github_repo, full_sha) attestations for private repos.
+
+    Fails closed: missing, unreadable, or malformed files/entries produce no match.
+    """
+    if path is None or not path.is_file():
+        return frozenset()
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return frozenset()
+    if not isinstance(raw, dict):
+        return frozenset()
+    entries = raw.get("verified_commits")
+    if not isinstance(entries, list):
+        return frozenset()
+    verified: set[tuple[str, str]] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        repo = entry.get("github_repo")
+        commit = entry.get("commit")
+        if (isinstance(repo, str) and REPO.fullmatch(repo)
+                and isinstance(commit, str) and SHA40.fullmatch(commit)):
+            verified.add((repo.lower(), commit.lower()))
+    return frozenset(verified)
+
+
+def compare_on_main(repo: str, sha: str, github_fetch: Callable[[str], dict | list]) -> str:
+    """Return 'merged', 'unmerged', or 'unavailable' from live GitHub compare."""
+    if not REPO.fullmatch(repo) or not SHA40.fullmatch(sha):
+        return "unavailable"
     try:
         compared = github_fetch(f"repos/{repo}/compare/{sha}...main")
     except Exception:  # noqa: BLE001 - any unavailable evidence must fail closed
+        return "unavailable"
+    if not isinstance(compared, dict):
+        return "unavailable"
+    status = compared.get("status")
+    if status in ("ahead", "identical"):
+        return "merged"
+    if status in ("behind", "diverged"):
+        return "unmerged"
+    return "unavailable"
+
+
+def merged_on_main(
+    repo: str,
+    sha: str,
+    github_fetch: Callable[[str], dict | list],
+    *,
+    verified_commits: frozenset[tuple[str, str]] | set[tuple[str, str]] | None = None,
+) -> bool:
+    """True only when GitHub confirms the commit is on main, or—strictly when live
+    GitHub is unavailable (e.g. a private repo under --public-github)—when an exact
+    (github_repo, full 40-hex commit) attestation exists in verified_commits.
+
+    An explicit live GitHub 'behind'/'diverged' result is never overridden.
+    """
+    verdict = compare_on_main(repo, sha, github_fetch)
+    if verdict == "merged":
+        return True
+    if verdict == "unmerged":
         return False
-    return isinstance(compared, dict) and compared.get("status") in ("ahead", "identical")
+    if not verified_commits or not REPO.fullmatch(repo) or not SHA40.fullmatch(sha):
+        return False
+    return (repo.lower(), sha.lower()) in verified_commits
 
 
 def write_snapshot(text: str, report: dict, now: datetime, ttl_hours: int = 24) -> str:
@@ -304,6 +365,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--github-summary", action="store_true")
     parser.add_argument("--public-github", action="store_true", help="read GitHub candidate evidence without credentials")
     parser.add_argument("--portfolio", type=Path, default=ROOT / "portfolio.yaml")
+    parser.add_argument(
+        "--verified-commits",
+        type=Path,
+        default=DEFAULT_VERIFIED_COMMITS,
+        help="read-only PR-reviewed (github_repo, commit) attestations for private repos",
+    )
     parser.add_argument("--write-snapshot", action="store_true",
                         help="first record the runtime SHA observed now in --portfolio (scheduled refresh only)")
     args = parser.parse_args(argv)
@@ -313,9 +380,18 @@ def main(argv: list[str] | None = None) -> int:
         observed = probe(portfolio, fetch_json, now, lambda _: [], health_fetch=partial(fetch_json, allow_plain_health=True))
         repos = {str(p.get("id")): str(p.get("github_repo") or "") for p in portfolio.get("projects", [])}
         github = fetch_public_github if args.public_github else fetch_github
-        # Only a runtime SHA that is merged on main may become the recorded one; anything else stays stale and fails.
-        observed["projects"] = [row for row in observed["projects"]
-                                if row["serving_sha"] and merged_on_main(repos.get(row["id"], ""), row["serving_sha"], github)]
+        verified_commits = load_verified_commits(args.verified_commits)
+        # Only a runtime SHA verified on main (live GitHub, or exact PR-reviewed private-repo
+        # attestation when live GitHub is unavailable) may refresh the snapshot.
+        observed["projects"] = [
+            row for row in observed["projects"]
+            if row["serving_sha"] and merged_on_main(
+                repos.get(row["id"], ""),
+                row["serving_sha"],
+                github,
+                verified_commits=verified_commits,
+            )
+        ]
         ttl = int((portfolio.get("freshness") or {}).get("status_ttl_hours", 24))
         args.portfolio.write_text(write_snapshot(args.portfolio.read_text(encoding="utf-8"), observed, now, ttl), encoding="utf-8")
         portfolio = yaml.safe_load(args.portfolio.read_text(encoding="utf-8"))
