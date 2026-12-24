@@ -27,7 +27,7 @@ Non-negotiables (digest; the rulebook has the detail):
 
 Operating loop and contract: `docs/agent-operating-loop.md`,
 `governance/company-agent-contract.yaml`. Rationale: `docs/security-boundaries.md`,
-`docs/evidence-policy.md`, `docs/prioritization.md`. History: `governance/DECISIONS.md`.
+`docs/evidence-policy.md`, `docs/prioritization.md`, `docs/ai-output-discipline.md`. History: `governance/DECISIONS.md`.
 
 ## Commands (what CI runs)
 
